@@ -19,7 +19,6 @@ from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
-
 # ── Enums ────────────────────────────────────────────────────────────────────
 
 
@@ -95,7 +94,7 @@ class DataField(BaseModel):
     pattern: str = Field(default="", description="Regex validation pattern")
 
     @model_validator(mode="after")
-    def _check_type_constraints(self) -> "DataField":
+    def _check_type_constraints(self) -> DataField:
         if not re.fullmatch(r"^[a-z][a-z0-9_]*$", self.name):
             raise ValueError("field name must be lowercase snake_case")
         if self.type == FieldType.ENUM and not self.enum_values:
@@ -139,7 +138,7 @@ class EntitySpec(BaseModel):
     relationships: list[str] = Field(
         default_factory=list, description="References to other entity names"
     )
-    embedded_entities: list["EntitySpec"] = Field(
+    embedded_entities: list[EntitySpec] = Field(
         default_factory=list, description="Nested sub-document schemas"
     )
     is_time_series: bool = Field(default=False)
@@ -148,7 +147,7 @@ class EntitySpec(BaseModel):
     indexes: list[IndexSpec] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _check_time_series(self) -> "EntitySpec":
+    def _check_time_series(self) -> EntitySpec:
         if self.is_time_series and not self.time_field:
             raise ValueError("time_field is required when is_time_series is True")
         return self
@@ -354,7 +353,7 @@ class AppSpec(BaseModel):
     )
 
     @model_validator(mode="after")
-    def _validate_cross_references(self) -> "AppSpec":
+    def _validate_cross_references(self) -> AppSpec:
         entity_names = {e.name for e in self.entities}
         collection_names = {e.collection for e in self.entities}
 
@@ -365,12 +364,15 @@ class AppSpec(BaseModel):
                         f"Entity '{entity.name}' references unknown entity '{rel}'"
                     )
             for field in entity.fields:
-                if field.type == FieldType.REFERENCE and field.reference:
-                    if field.reference not in collection_names:
-                        raise ValueError(
-                            f"Field '{entity.name}.{field.name}' references unknown "
-                            f"collection '{field.reference}'"
-                        )
+                if (
+                    field.type == FieldType.REFERENCE
+                    and field.reference
+                    and field.reference not in collection_names
+                ):
+                    raise ValueError(
+                        f"Field '{entity.name}.{field.name}' references unknown "
+                        f"collection '{field.reference}'"
+                    )
 
         for ep in self.endpoints:
             if ep.entity not in entity_names:
@@ -386,12 +388,12 @@ class AppSpec(BaseModel):
         return self.model_dump_json(indent=2, **kwargs)
 
     @classmethod
-    def from_json(cls, data: str | bytes) -> "AppSpec":
+    def from_json(cls, data: str | bytes) -> AppSpec:
         """Deserialize from JSON string or bytes."""
         return cls.model_validate_json(data)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "AppSpec":
+    def from_dict(cls, data: dict[str, Any]) -> AppSpec:
         """Create from a plain dict (e.g. loaded from MongoDB)."""
         return cls.model_validate(data)
 

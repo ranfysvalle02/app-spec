@@ -25,7 +25,7 @@ _DANGEROUS_PATTERNS = [
 ]
 
 
-def check_safety(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
+def check_safety(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     from appspec.validation import ValidationIssue
 
     raw = spec.to_json()

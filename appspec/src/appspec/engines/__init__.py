@@ -3,7 +3,6 @@
 from appspec.engines.base import DatabaseAdapter
 from appspec.engines.mongodb import MongoDBAdapter
 from appspec.engines.postgresql import PostgreSQLAdapter
-
 from appspec.models import DatabaseEngine
 
 _ADAPTERS: dict[DatabaseEngine, type[DatabaseAdapter]] = {

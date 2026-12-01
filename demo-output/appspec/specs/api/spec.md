@@ -5,6 +5,8 @@
 ## Overview
 
 **Application:** Veterinary Clinic
+**Base Path:** `/api`
+**OpenAPI Spec:** `/openapi.json` (interactive docs at `/docs`)
 **Endpoints:** 15
 **Authentication:** jwt
 **Roles:** admin, vet, receptionist
@@ -19,6 +21,15 @@
 | Strategy | jwt |
 | Roles | admin, vet, receptionist |
 | Default Role | None |
+
+### Auth Routes
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/api/auth/register` | Register a new account |
+| `POST` | `/api/auth/login` | Exchange credentials for a Bearer JWT |
+| `GET` | `/api/auth/me` | Return the authenticated user profile |
+| `PATCH` | `/api/auth/users/{id}/role` | Update a user's role (`admin` only) |
 
 ## Endpoints
 

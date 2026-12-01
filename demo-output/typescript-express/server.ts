@@ -6,26 +6,68 @@
 
 import express from "express";
 import cors from "cors";
+import fs from "fs";
 import mongoose from "mongoose";
 import path from "path";
 import { router } from "./routes";
+import { authRouter } from "./auth";
 
 const app = express();
 const PORT = process.env.PORT || 8000;
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/vet_clinic";
+// Comma-separated list of allowed browser origins (no wildcard with credentials).
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || "http://localhost:8000,http://localhost:3000")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
 
-app.use(cors());
+function resolveAsset(...segments: string[]): string {
+  const direct = path.join(__dirname, ...segments);
+  if (fs.existsSync(direct)) return direct;
+  return path.join(__dirname, "..", ...segments);
+}
+
+const SWAGGER_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Veterinary Clinic — API Docs</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css" />
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    window.ui = SwaggerUIBundle({ url: "/openapi.json", dom_id: "#swagger-ui" });
+  </script>
+</body>
+</html>`;
+
+app.use(cors({ origin: CORS_ORIGINS, credentials: true }));
 app.use(express.json());
 app.use("/api", router);
+app.use("/api/auth", authRouter);
 
 app.get("/", (_req, res) => {
   res.json({
     app: "Veterinary Clinic",
     slug: "vet-clinic",
+    docs: "/docs",
+    openapi: "/openapi.json",
     health: "/health",
     api: "/api",
     ux: "/ux",
   });
+});
+
+app.get("/openapi.json", (_req, res) => {
+  res.sendFile(resolveAsset("openapi.json"), (err) => {
+    if (err) res.status(404).json({ error: "OpenAPI spec not found" });
+  });
+});
+
+app.get("/docs", (_req, res) => {
+  res.type("html").send(SWAGGER_HTML);
 });
 
 app.get("/health", async (_req, res) => {
@@ -34,8 +76,8 @@ app.get("/health", async (_req, res) => {
 });
 
 app.get("/ux", (_req, res) => {
-  res.sendFile(path.join(__dirname, "..", "static", "index.html"), (err) => {
-    if (err) res.redirect("/");
+  res.sendFile(resolveAsset("static", "index.html"), (err) => {
+    if (err) res.redirect("/docs");
   });
 });
 
@@ -44,5 +86,10 @@ async function start() {
   console.log("Connected to MongoDB");
   app.listen(PORT, () => console.log(`Veterinary Clinic running on port ${PORT}`));
 }
+
+process.on("SIGTERM", async () => {
+  await mongoose.disconnect();
+  process.exit(0);
+});
 
 start().catch(console.error);

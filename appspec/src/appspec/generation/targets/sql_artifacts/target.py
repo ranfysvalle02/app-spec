@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 
 from jinja2 import Environment, FileSystemLoader
 
-from appspec.generation.contracts import BaseTarget
 from appspec.engines import get_adapter
+from appspec.generation.contracts import BaseTarget
 from appspec.models import DatabaseEngine
 
 if TYPE_CHECKING:
@@ -34,10 +34,10 @@ class SQLArtifactsTarget(BaseTarget):
     name = "sql-artifacts"
     description = "SQL-native artifacts: schema, indexes, seed data, docker init scripts"
 
-    def supports(self, spec: "AppSpec") -> bool:
+    def supports(self, spec: AppSpec) -> bool:
         return spec.database.engine == DatabaseEngine.POSTGRESQL
 
-    def render(self, spec: "AppSpec") -> dict[str, str]:
+    def render(self, spec: AppSpec) -> dict[str, str]:
         adapter = get_adapter(spec.database.engine)
         env = _env()
         ctx = {"spec": spec, "db": adapter}

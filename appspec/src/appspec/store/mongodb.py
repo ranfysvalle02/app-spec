@@ -9,7 +9,10 @@ Requires the ``mongodb`` extra: ``pip install appspec[mongodb]``
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from appspec.models import AppSpec
 
 try:
     from pymongo import AsyncMongoClient
@@ -64,7 +67,7 @@ class AppSpecStore:
         versions = self._db[VERSION_COLLECTION]
         await versions.create_index([("slug", 1), ("version", -1)])
 
-    async def persist(self, spec: "AppSpec") -> str:  # noqa: F821
+    async def persist(self, spec: AppSpec) -> str:
         """Upsert the spec document. Returns the document _id as string."""
 
         doc = spec.to_dict()
@@ -83,7 +86,7 @@ class AppSpecStore:
 
         return str(result["_id"])
 
-    async def get(self, slug: str, version: str = "latest") -> "AppSpec | None":  # noqa: F821
+    async def get(self, slug: str, version: str = "latest") -> AppSpec | None:
         """Retrieve a spec by slug."""
         from appspec.models import AppSpec
 

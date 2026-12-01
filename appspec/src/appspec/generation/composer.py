@@ -7,13 +7,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from appspec.generation.openapi import render_openapi_json
 from appspec.generation.registry import get_registry
 
 if TYPE_CHECKING:
     from appspec.models import AppSpec
 
 
-def compose_full_project(spec: "AppSpec", primary_target: str) -> dict[str, str]:
+def compose_full_project(spec: AppSpec, primary_target: str) -> dict[str, str]:
     """Generate a complete project by composing a primary backend target with
     its database init scripts and a UI target.
 
@@ -29,6 +30,7 @@ def compose_full_project(spec: "AppSpec", primary_target: str) -> dict[str, str]
             f"(engine={spec.database.engine.value})"
         )
     files.update(primary.render(spec))
+    files.setdefault("openapi.json", render_openapi_json(spec))
 
     _compose_db_init(spec, files)
     _compose_ui(spec, files)
@@ -36,7 +38,7 @@ def compose_full_project(spec: "AppSpec", primary_target: str) -> dict[str, str]
     return files
 
 
-def _compose_db_init(spec: "AppSpec", files: dict[str, str]) -> None:
+def _compose_db_init(spec: AppSpec, files: dict[str, str]) -> None:
     """Add database init scripts if the appropriate artifact target exists."""
     registry = get_registry()
     engine = spec.database.engine.value
@@ -64,7 +66,7 @@ def _compose_db_init(spec: "AppSpec", files: dict[str, str]) -> None:
             files[fp] = content
 
 
-def _compose_ui(spec: "AppSpec", files: dict[str, str]) -> None:
+def _compose_ui(spec: AppSpec, files: dict[str, str]) -> None:
     """Add Tailwind UI files under static/."""
     registry = get_registry()
     try:

@@ -1,6 +1,14 @@
 """Tests for the AppSpec validator."""
 
-from appspec.models import AppSpec, DataField, Endpoint, EntitySpec, FieldType, HttpMethod, CrudOperation
+from appspec.models import (
+    AppSpec,
+    CrudOperation,
+    DataField,
+    Endpoint,
+    EntitySpec,
+    FieldType,
+    HttpMethod,
+)
 from appspec.validation import validate
 
 

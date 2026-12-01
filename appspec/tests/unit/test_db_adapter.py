@@ -2,18 +2,18 @@
 
 import pytest
 
-from appspec.generation.registry import generate, get_registry
 from appspec.engines import (
     MongoDBAdapter,
     PostgreSQLAdapter,
     get_adapter,
 )
+from appspec.generation.registry import generate, get_registry
 from appspec.models import (
     AppSpec,
     CrudOperation,
-    DataField,
     DatabaseConfig,
     DatabaseEngine,
+    DataField,
     Endpoint,
     EntitySpec,
     FieldType,
@@ -22,7 +22,6 @@ from appspec.models import (
     IndexType,
 )
 from appspec.validation import validate
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 

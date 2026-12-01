@@ -1,14 +1,15 @@
-"""Spec management commands: init, validate, render, show."""
+"""Spec management commands: init, validate, render, show, schema."""
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 import click
 from rich.table import Table
 
-from appspec.cli.main import main, console, _load_spec
+from appspec.cli.main import _load_spec, atomic_write_text, console, main
 
 
 @main.command()
@@ -63,6 +64,31 @@ def render():
     console.print(f"\n[green]Rendered {len(written)} files in {folder}[/green]\n")
     for rel in sorted(written):
         console.print(f"  [dim]{rel}[/dim]")
+
+
+@main.command("schema")
+@click.option("--output", "-o", "output", default=None,
+              help="Write the schema to this file instead of stdout")
+@click.option("--compact", is_flag=True, help="Emit minified JSON (no indentation)")
+def schema(output: str | None, compact: bool):
+    """Print the JSON Schema for the AppSpec document model.
+
+    Useful for editor validation/autocomplete (e.g. referencing it from a
+    "$schema" key) and for feeding structured-output constraints to an LLM.
+    """
+    from appspec.models import AppSpec
+
+    json_schema = AppSpec.model_json_schema()
+    json_schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    text = json.dumps(json_schema, indent=None if compact else 2, sort_keys=False)
+
+    if output:
+        path = Path(output)
+        atomic_write_text(path, text + ("" if compact else "\n"))
+        console.print(f"[green]Wrote AppSpec JSON Schema → {path}[/green]")
+        return
+
+    click.echo(text)
 
 
 @main.command()

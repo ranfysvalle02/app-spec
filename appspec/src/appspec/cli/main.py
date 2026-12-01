@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import click
@@ -11,6 +14,53 @@ from rich.console import Console
 console = Console()
 
 _appspec_path_override: Path | None = None
+
+# Environment variables consulted (in order) for a MongoDB connection URI.
+_MONGODB_URI_ENV_VARS = ("APPSPEC_MONGODB_URI", "MONGODB_URI")
+
+
+def resolve_mongodb_uri(explicit: str | None) -> str:
+    """Resolve a MongoDB URI from an explicit flag or environment defaults.
+
+    Precedence: ``--uri`` flag → ``APPSPEC_MONGODB_URI`` → ``MONGODB_URI``.
+    Exits with a clear message when none is available.
+    """
+    if explicit:
+        return explicit
+    for var in _MONGODB_URI_ENV_VARS:
+        value = os.environ.get(var)
+        if value:
+            return value
+    console.print(
+        "[red]No MongoDB URI provided.[/red]\n"
+        "Pass [bold]--uri[/bold] or set [bold]APPSPEC_MONGODB_URI[/bold] "
+        "(or [bold]MONGODB_URI[/bold])."
+    )
+    sys.exit(1)
+
+
+def atomic_write_text(path: Path, content: str) -> None:
+    """Write ``content`` to ``path`` atomically.
+
+    Writes to a temporary file in the same directory and ``os.replace``s it
+    into place, so a crash or interrupt can never leave a half-written
+    ``appspec.json`` (or any other spec file) behind.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        # Best-effort cleanup of the temp file on any failure.
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
 
 
 def _find_appspec_dir() -> Path:
@@ -50,4 +100,12 @@ def main(appspec_path: str | None):
 
 
 # Register command groups
-from appspec.cli.commands import spec, generate, change, mongodb, create  # noqa: E402, F401
+from appspec.cli.commands import (  # noqa: E402, F401
+    change,
+    create,
+    generate,
+    mongodb,
+    seed,
+    spec,
+    studio,
+)

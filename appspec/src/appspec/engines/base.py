@@ -17,11 +17,11 @@ class DatabaseAdapter(ABC):
     engine: DatabaseEngine
 
     @abstractmethod
-    def field_to_column_type(self, field: "DataField") -> str:
+    def field_to_column_type(self, field: DataField) -> str:
         ...
 
     @abstractmethod
-    def field_to_python_type(self, field: "DataField") -> str:
+    def field_to_python_type(self, field: DataField) -> str:
         ...
 
     @abstractmethod
@@ -51,7 +51,7 @@ class DatabaseAdapter(ABC):
         ...
 
     @abstractmethod
-    def connection_env_vars(self, spec: "AppSpec") -> dict[str, str]:
+    def connection_env_vars(self, spec: AppSpec) -> dict[str, str]:
         ...
 
     @abstractmethod
@@ -71,11 +71,11 @@ class DatabaseAdapter(ABC):
         ...
 
     @abstractmethod
-    def docker_env(self, spec: "AppSpec") -> dict[str, str]:
+    def docker_env(self, spec: AppSpec) -> dict[str, str]:
         ...
 
     @abstractmethod
-    def docker_volumes(self, spec: "AppSpec") -> dict[str, str]:
+    def docker_volumes(self, spec: AppSpec) -> dict[str, str]:
         ...
 
     @abstractmethod
@@ -89,20 +89,20 @@ class DatabaseAdapter(ABC):
     def reference_column_type(self) -> str:
         return self.id_column_type()
 
-    def enum_column_type(self, field: "DataField") -> str:
+    def enum_column_type(self, field: DataField) -> str:
         return self.field_to_column_type(field)
 
-    def create_table_column(self, field: "DataField") -> str:
+    def create_table_column(self, field: DataField) -> str:
         raise NotImplementedError
 
-    def fk_constraint(self, field: "DataField", entity: "EntitySpec") -> str:
+    def fk_constraint(self, field: DataField, entity: EntitySpec) -> str:
         raise NotImplementedError
 
     def sql_index_type(self, idx_type: IndexType) -> str:
         raise NotImplementedError
 
-    def sql_default(self, field: "DataField") -> str:
+    def sql_default(self, field: DataField) -> str:
         raise NotImplementedError
 
-    def sql_value_literal(self, value: Any, field: "DataField") -> str:
+    def sql_value_literal(self, value: Any, field: DataField) -> str:
         raise NotImplementedError

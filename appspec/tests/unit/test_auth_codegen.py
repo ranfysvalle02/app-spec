@@ -68,7 +68,7 @@ class TestPythonFastAPIAuth:
         assert "auth.py" in files
         assert "get_current_user" in files["auth.py"]
         assert "PyJWT" in files["requirements.txt"]
-        assert "passlib" in files["requirements.txt"]
+        assert "bcrypt" in files["requirements.txt"]
 
     def test_auth_disabled_no_auth_file(self):
         files = generate(_make_spec(auth_enabled=False), "python-fastapi")

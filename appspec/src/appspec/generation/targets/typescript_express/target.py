@@ -7,8 +7,10 @@ from typing import TYPE_CHECKING
 
 from jinja2 import Environment, FileSystemLoader
 
-from appspec.generation.contracts import BaseTarget
 from appspec.engines import get_adapter
+from appspec.generation.contracts import BaseTarget
+from appspec.generation.openapi import render_openapi_json
+from appspec.generation.route_helpers import build_route_meta
 from appspec.models import DatabaseEngine
 
 if TYPE_CHECKING:
@@ -30,22 +32,22 @@ class TypeScriptExpressTarget(BaseTarget):
     name = "typescript-express"
     description = "TypeScript backend with Express, database-agnostic (MongoDB or PostgreSQL)"
 
-    def supports(self, spec: "AppSpec") -> bool:
+    def supports(self, spec: AppSpec) -> bool:
         return spec.database.engine in (DatabaseEngine.MONGODB, DatabaseEngine.POSTGRESQL)
 
-    def render(self, spec: "AppSpec") -> dict[str, str]:
+    def render(self, spec: AppSpec) -> dict[str, str]:
         adapter = get_adapter(spec.database.engine)
         engine_dir = "mongodb" if not adapter.is_sql else "sql"
         engine_path = _TEMPLATES / engine_dir
 
         env = _env(engine_path, _TEMPLATES)
 
-        ctx = {"spec": spec, "db": adapter}
+        ctx = {"spec": spec, "db": adapter, "route_meta": build_route_meta(spec)}
         files: dict[str, str] = {}
 
         tmpl_names = [
             "server.ts", "models.ts", "routes.ts", "package.json",
-            "tsconfig.json", "Dockerfile", "docker-compose.yml",
+            "tsconfig.json", "Dockerfile", "docker-compose.yml", ".env.example",
         ]
         if adapter.is_sql:
             tmpl_names.append("database.ts")
@@ -60,4 +62,11 @@ class TypeScriptExpressTarget(BaseTarget):
             if resolved.exists():
                 files[tmpl_name] = env.get_template(jinja_name).render(**ctx)
 
+        # Generated test suite + its runner config (shared across engines).
+        for shared_name in ("api.test.ts", "vitest.config.ts"):
+            resolved = _TEMPLATES / f"{shared_name}.jinja"
+            if resolved.exists():
+                files[shared_name] = env.get_template(f"{shared_name}.jinja").render(**ctx)
+
+        files["openapi.json"] = render_openapi_json(spec)
         return files

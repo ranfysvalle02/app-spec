@@ -9,9 +9,10 @@ appspec/src/appspec/
 ├── validation/                 # Spec validation (split by concern)
 │   ├── __init__.py             # validate() entry point + ValidationResult
 │   ├── schema.py               # Naming and cross-reference checks
-│   ├── quality.py              # Entity/endpoint quality linting
+│   ├── quality.py              # Entity/endpoint quality linting (filters, sorts, dupes)
 │   ├── safety.py               # Secrets and dangerous pattern scanning
 │   ├── engine_compat.py        # Database engine compatibility warnings
+│   ├── auth.py                 # Auth roles / default_role / endpoint-role checks
 │   └── pages.py                # Page/section validation (data_source, IDs, configs)
 ├── engines/                    # Database engine adapters
 │   ├── __init__.py             # get_adapter() factory
@@ -22,6 +23,7 @@ appspec/src/appspec/
 │   ├── contracts.py            # BaseTarget ABC (plugin contract)
 │   ├── registry.py             # TargetRegistry + auto-discovery + entry-points
 │   ├── composer.py             # Multi-target composition (the ONLY composition point)
+│   ├── openapi.py              # Deterministic OpenAPI 3.1.0 generator
 │   ├── renderers/              # Markdown rendering (Jinja2)
 │   │   ├── __init__.py         # render_all()
 │   │   ├── data_model.py, api.py, features.py
@@ -29,23 +31,34 @@ appspec/src/appspec/
 │   └── targets/                # Code generation targets (plugins)
 │       ├── python_fastapi/
 │       ├── typescript_express/
+│       ├── openapi/            # Standalone OpenAPI 3.1.0 target
 │       ├── mongodb_artifacts/  # Language-agnostic DB init (see below)
 │       ├── sql_artifacts/
 │       └── tailwind_ui/        # Composable page/section frontend
 ├── llm/                        # LLM-powered spec generation
 │   ├── client.py               # litellm wrapper, DEFAULT_MODEL
 │   ├── prompts.py              # System prompts for schema + seed + pages
-│   └── pipeline.py             # create_spec(), create_sample_data(), _ensure_pages()
+│   └── pipeline.py             # create_spec/create_sample_data (retry + JSON-schema),
+│                               #   backfill_sample_refs(), _ensure_pages()
 ├── store/                      # MongoDB persistence
 │   └── mongodb.py              # AppSpecStore (persist, search, audit)
+├── studio/                     # The studio web app (replaces the demo.py monolith)
+│   ├── app.py                  # create_app() FastAPI factory + routes (no mdb-engine)
+│   ├── storage.py              # StudioStore: MongoDB (AsyncMongoClient) + in-memory fallback
+│   ├── security.py             # Bounded rate limiter, prompt sanitisation, CSP headers
+│   ├── preview.py              # Self-contained preview page builder
+│   ├── insights.py             # MongoDB design-insights panel (uses engine adapter)
+│   └── templates.py            # Studio landing-page HTML
 ├── cli/                        # CLI layer — thin command handlers
-│   ├── main.py                 # Click group, entry point
+│   ├── main.py                 # Click group, atomic_write_text(), resolve_mongodb_uri()
 │   └── commands/               # One module per command group
-│       ├── spec.py             # init, validate, render, show
+│       ├── spec.py             # init, validate, schema, render, show
 │       ├── generate.py         # generate, targets
-│       ├── change.py           # change new/diff/apply
-│       ├── mongodb.py          # push, search, stats, audit
-│       └── create.py           # Full LLM pipeline
+│       ├── change.py           # change new/diff/apply (atomic writes)
+│       ├── mongodb.py          # push, search, stats, audit (env URI defaults)
+│       ├── create.py           # Full LLM pipeline
+│       ├── seed.py             # Generate sample data into appspec.json
+│       └── studio.py           # Launch the studio web app
 ├── compiler.py                 # Spec folder serialization/deserialization
 └── scaffold.py                 # Project scaffolding (init_folder)
 ```

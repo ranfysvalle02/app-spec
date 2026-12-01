@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from appspec.compiler import compile_to_folder, load_from_file, load_from_folder
-from appspec.scaffold import init_folder
 from appspec.models import AppSpec, DataField, EntitySpec, FieldType
+from appspec.scaffold import init_folder
 
 
 def _make_spec() -> AppSpec:
@@ -30,10 +30,11 @@ class TestCompiler:
         written = compile_to_folder(spec, output)
 
         assert (output / "appspec.json").exists()
+        assert (output / "openapi.json").exists()
         assert (output / "specs" / "data-model" / "spec.md").exists()
         assert (output / "specs" / "api" / "spec.md").exists()
         assert (output / "specs" / "features" / "spec.md").exists()
-        assert len(written) >= 4
+        assert len(written) >= 5
 
     def test_load_from_folder(self, tmp_path: Path):
         spec = _make_spec()

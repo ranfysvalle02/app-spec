@@ -6,8 +6,9 @@ services:
     environment:
       - MONGODB_URI=mongodb://mongodb:27017/{{ spec.slug | replace("-", "_") }}
       - PORT=8000
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8000,http://localhost:3000}
 {% if spec.auth.enabled %}
-      - JWT_SECRET_KEY=change-me-in-production
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-only-secret-change-me}
 {% endif %}
     depends_on:
       mongodb:

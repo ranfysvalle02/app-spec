@@ -28,13 +28,13 @@ def _get_jinja_env() -> Environment:
     )
 
 
-def render_all(spec: "AppSpec") -> dict[str, str]:
+def render_all(spec: AppSpec) -> dict[str, str]:
     """Render all Markdown spec files from an AppSpec document.
 
     Returns a dict of {relative_path: content}.
     """
-    from appspec.generation.renderers.data_model import render as render_data_model
     from appspec.generation.renderers.api import render as render_api
+    from appspec.generation.renderers.data_model import render as render_data_model
     from appspec.generation.renderers.features import render as render_features
 
     files: dict[str, str] = {}

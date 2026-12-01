@@ -1,7 +1,7 @@
 """Contract tests: verify target plugin discovery and template asset integrity."""
 
-from appspec.generation.registry import get_registry
 from appspec.generation.contracts import BaseTarget
+from appspec.generation.registry import get_registry
 
 
 class TestPluginDiscovery:
@@ -13,6 +13,7 @@ class TestPluginDiscovery:
         assert "mongodb-artifacts" in names
         assert "sql-artifacts" in names
         assert "tailwind-ui" in names
+        assert "openapi" in names
 
     def test_each_target_has_name_and_description(self):
         registry = get_registry()
@@ -37,6 +38,7 @@ class TestPluginDiscovery:
 class TestTemplateAssets:
     def test_renderer_templates_exist(self):
         from pathlib import Path
+
         import appspec.generation.renderers as renderers_pkg
         templates_dir = Path(renderers_pkg.__file__).parent / "templates"
         assert templates_dir.exists()
@@ -46,6 +48,7 @@ class TestTemplateAssets:
 
     def test_target_templates_exist(self):
         from pathlib import Path
+
         import appspec.generation.targets as targets_pkg
         targets_dir = Path(targets_pkg.__file__).parent
 

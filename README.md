@@ -23,24 +23,25 @@ The AI handles the *what*. Your templates handle the *how*. The spec is version-
 ## Try It
 
 ```bash
-# Install
+# Install (the "all" extra includes the studio: fastapi, uvicorn, pymongo)
 cd appspec && pip install -e ".[all]"
-pip install mdb-engine fastapi uvicorn python-dotenv
 
 # Set your Gemini key
 echo "GEMINI_API_KEY=your-key-here" > .env
 
-# Launch the web demo (requires MongoDB — see below)
-python demo.py
+# Launch the studio web app
+appspec studio          # or: python demo.py
 ```
 
-The demo persists every generated AppSpec to MongoDB via [mdb-engine](https://pypi.org/project/mdb-engine/). By default it connects to `mongodb://localhost:27017` — start a local instance with Docker if you don't have one:
+The studio persists generated AppSpecs to MongoDB **when a URI is configured**, and otherwise runs with a zero-dependency in-memory store — so it starts with no database at all. To enable MongoDB persistence, point it at a server:
 
 ```bash
-docker run -d --name mongodb -p 27017:27017 mongodb/mongodb-atlas-local:latest
+export APPSPEC_MONGODB_URI="mongodb://localhost:27017"
+# Local instance via Docker:
+docker run -d --name mongodb -p 27017:27017 mongo:8
+# …or Atlas:
+export APPSPEC_MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net/"
 ```
-
-Or point to Atlas: `export MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net/"`
 
 Open **http://localhost:8000** — describe your app, pick a stack and database, click **Generate**, then download the `.zip`.
 
@@ -78,16 +79,17 @@ The spec itself is identical across engines — same entities, fields, endpoints
 **MongoDB mode** (default):
 ```
 <app-slug>/
-├── appspec/                    # The spec itself + rendered Markdown docs
+├── appspec/                    # The spec itself + OpenAPI 3.1 + Markdown docs
 │   ├── appspec.json
+│   ├── openapi.json
 │   └── specs/{data-model,api,features}/spec.md
 ├── python-fastapi/             # Python backend (docker compose up)
-│   ├── main.py, routes.py, models.py, database.py
+│   ├── main.py, routes.py, models.py, database.py, openapi.json
 │   ├── Dockerfile, docker-compose.yml
 │   ├── mongo-init/             # Setup, validation, indexes, seed data
 │   └── static/index.html       # Tailwind UI served at /ux
 ├── typescript-express/         # TypeScript backend (docker compose up)
-│   ├── server.ts, routes.ts, models.ts
+│   ├── server.ts, routes.ts, models.ts, openapi.json
 │   ├── Dockerfile, tsconfig.json, docker-compose.yml
 │   ├── mongo-init/
 │   └── static/index.html
@@ -169,7 +171,8 @@ An AppSpec is a JSON document that describes *what* an application is — not *h
 | Target | Stack | Engine |
 |--------|-------|--------|
 | `python-fastapi` | Python + FastAPI + PyMongo/SQLAlchemy | MongoDB or PostgreSQL |
-| `typescript-express` | TypeScript + Express + Mongoose | MongoDB |
+| `typescript-express` | TypeScript + Express + Mongoose/pg | MongoDB or PostgreSQL |
+| `openapi` | OpenAPI 3.1.0 specification (`openapi.json`) | Any |
 | `mongodb-artifacts` | MongoDB-native JS scripts | MongoDB |
 | `sql-artifacts` | PostgreSQL SQL scripts | PostgreSQL |
 | `tailwind-ui` | Tailwind CSS + vanilla JS | Any (REST API) |
@@ -181,11 +184,17 @@ Targets that don't support the spec's engine are automatically skipped during ge
 ```bash
 appspec init                    # Scaffold a new spec
 appspec validate                # Check your spec
+appspec schema                  # Print the AppSpec JSON Schema
 appspec render                  # Generate Markdown docs
 appspec generate --target python-fastapi -o ./output
 appspec targets                 # List all targets
-appspec create "..."            # Full LLM pipeline (like demo.py)
+appspec create "..."            # Full LLM pipeline (prompt → app)
+appspec seed                    # Generate sample data into appspec.json
+appspec studio                  # Launch the studio web app
 ```
+
+MongoDB-backed commands (`push`, `search`, `stats`, `audit`) read their URI
+from `--uri`, then `$APPSPEC_MONGODB_URI`, then `$MONGODB_URI`.
 
 ## MongoDB
 
@@ -210,20 +219,21 @@ All SQL uses `IF NOT EXISTS` / `IF EXISTS` for idempotent re-runs.
 
 ```
 app-spec/
-├── demo.py                      # The magic: prompt → LLM → app
+├── demo.py                      # Thin launcher for appspec.studio
 ├── docs/                        # Architecture, migration, plugin authoring
 └── appspec/                     # The Python package
     ├── src/appspec/
     │   ├── models.py            # The AppSpec document model (Pydantic)
-    │   ├── validation/          # Spec validation (schema, quality, safety)
+    │   ├── validation/          # Spec validation (schema, quality, safety, auth)
     │   ├── engines/             # Database adapters (MongoDB, PostgreSQL)
     │   ├── generation/          # Code generation (registry, composer, targets/)
-    │   ├── llm/                 # LLM-powered spec generation
+    │   ├── llm/                 # LLM-powered spec + seed generation
     │   ├── store/               # MongoDB persistence
+    │   ├── studio/              # The studio web app (app, storage, security, preview)
     │   ├── cli/                 # Click CLI (thin command handlers)
     │   ├── compiler.py          # Spec folder serialization
     │   └── scaffold.py          # Project scaffolding
-    └── tests/                   # 230 tests (unit / integration / contract)
+    └── tests/                   # 274 tests (unit / integration / contract)
 ```
 
 See [docs/architecture.md](docs/architecture.md) for detailed module boundaries and design rules.

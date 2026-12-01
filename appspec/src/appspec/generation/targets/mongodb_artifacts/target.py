@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from jinja2 import Environment, FileSystemLoader
 
+from appspec.engines import get_adapter
 from appspec.generation.contracts import BaseTarget
 from appspec.models import DatabaseEngine
 
@@ -33,12 +34,12 @@ class MongoDBTarget(BaseTarget):
     name = "mongodb-artifacts"
     description = "MongoDB-native artifacts: indexes, validation, aggregations, setup, seed, docker init"
 
-    def supports(self, spec: "AppSpec") -> bool:
+    def supports(self, spec: AppSpec) -> bool:
         return spec.database.engine == DatabaseEngine.MONGODB
 
-    def render(self, spec: "AppSpec") -> dict[str, str]:
+    def render(self, spec: AppSpec) -> dict[str, str]:
         env = _env()
-        ctx = {"spec": spec}
+        ctx = {"spec": spec, "db": get_adapter(spec.database.engine)}
         files: dict[str, str] = {}
 
         for tmpl_name in ("indexes.js", "validation.json", "aggregations.js", "setup.js",

@@ -5,6 +5,8 @@
 ## Overview
 
 **Application:** {{ spec.app_name }}
+**Base Path:** `/api`
+**OpenAPI Spec:** `/openapi.json` (interactive docs at `/docs`)
 **Endpoints:** {{ spec.endpoints | length }}
 {% if spec.auth.enabled %}
 **Authentication:** {{ spec.auth.strategy }}
@@ -26,6 +28,17 @@
 | Strategy | {{ spec.auth.strategy }} |
 | Roles | {{ spec.auth.roles | join(", ") if spec.auth.roles else "None" }} |
 | Default Role | {{ spec.auth.default_role or "None" }} |
+
+### Auth Routes
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/api/auth/register` | Register a new account |
+| `POST` | `/api/auth/login` | Exchange credentials for a Bearer JWT |
+| `GET` | `/api/auth/me` | Return the authenticated user profile |
+{% if spec.auth.roles and "admin" in spec.auth.roles %}
+| `PATCH` | `/api/auth/users/{id}/role` | Update a user's role (`admin` only) |
+{% endif %}
 
 {% endif %}
 ## Endpoints

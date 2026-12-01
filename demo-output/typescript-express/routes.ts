@@ -5,102 +5,503 @@
  */
 
 import { Router, Request, Response } from "express";
+import mongoose from "mongoose";
 import { Owner } from "./models";
 import { Patient } from "./models";
 import { Appointment } from "./models";
 
 export const router = Router();
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function sanitizeBody(body: any): Record<string, any> {
+  const out: Record<string, any> = {};
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    for (const key of Object.keys(body)) {
+      if (key.startsWith("$") || key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
+      out[key] = body[key];
+    }
+  }
+  return out;
+}
 // ── Owner ──────────────────────────────────────────
 
 
-router.get("/owners", async (_req: Request, res: Response) => {
-  const items = await Owner.find().sort({ _id: -1 }).limit(50);
-  res.json(items);
+router.get("/owners",
+  async (req: Request, res: Response) => {
+  try {
+    const skip = Math.max(0, parseInt(req.query.skip as string) || 0);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const filter: Record<string, any> = {};
+    if (req.query["first_name"] !== undefined) {
+      const raw = req.query["first_name"];
+      if (typeof raw === "string") {
+        filter["first_name"] = raw;
+      }
+    }
+    if (req.query["last_name"] !== undefined) {
+      const raw = req.query["last_name"];
+      if (typeof raw === "string") {
+        filter["last_name"] = raw;
+      }
+    }
+    if (req.query["email"] !== undefined) {
+      const raw = req.query["email"];
+      if (typeof raw === "string") {
+        filter["email"] = raw;
+      }
+    }
+    const q = req.query["q"];
+    if (typeof q === "string" && q.length > 0) {
+      const rx = new RegExp(escapeRegex(q), "i");
+      filter["$or"] = [
+        { "first_name": rx },
+        { "last_name": rx },
+        { "email": rx },
+        { "phone_number": rx },
+        { "address": rx },
+      ];
+    }
+    const sortable: string[] = ["first_name", "last_name", "email"];
+    const sortByRaw = req.query["sort_by"];
+    const sortBy = typeof sortByRaw === "string" && sortable.includes(sortByRaw) ? sortByRaw : "_id";
+    const sortDir = req.query["sort_dir"] === "asc" ? 1 : -1;
+    const items = await Owner.find(filter)
+      .select("id first_name last_name email phone_number address created_at createdAt updatedAt")
+      .sort({ [sortBy]: sortDir })
+      .skip(skip)
+      .limit(limit);
+    res.json(items);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.get("/owners/:id", async (req: Request, res: Response) => {
-  const item = await Owner.findById(req.params.id);
-  if (!item) return res.status(404).json({ error: "Owner not found" });
-  res.json(item);
+
+
+router.get("/owners/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Owner.findById(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: "Owner not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.post("/owners", async (req: Request, res: Response) => {
-  const item = await Owner.create(req.body);
-  res.status(201).json(item);
+router.post("/owners",
+  async (req: Request, res: Response) => {
+  try {
+    const item = await Owner.create(sanitizeBody(req.body));
+    res.status(201).json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.put("/owners/:id", async (req: Request, res: Response) => {
-  const item = await Owner.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!item) return res.status(404).json({ error: "Owner not found" });
-  res.json(item);
+router.put("/owners/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Owner.findByIdAndUpdate(
+      req.params.id,
+      sanitizeBody(req.body),
+      { new: true, runValidators: true }
+    );
+    if (!item) {
+      res.status(404).json({ error: "Owner not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.delete("/owners/:id", async (req: Request, res: Response) => {
-  const result = await Owner.findByIdAndDelete(req.params.id);
-  if (!result) return res.status(404).json({ error: "Owner not found" });
-  res.json({ ok: true });
+router.patch("/owners/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Owner.findByIdAndUpdate(
+      req.params.id,
+      { $set: sanitizeBody(req.body) },
+      { new: true, runValidators: true }
+    );
+    if (!item) {
+      res.status(404).json({ error: "Owner not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete("/owners/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const result = await Owner.findByIdAndDelete(req.params.id);
+    if (!result) {
+      res.status(404).json({ error: "Owner not found" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ── Patient ──────────────────────────────────────────
 
 
-router.get("/patients", async (_req: Request, res: Response) => {
-  const items = await Patient.find().sort({ _id: -1 }).limit(50);
-  res.json(items);
+router.get("/patients",
+  async (req: Request, res: Response) => {
+  try {
+    const skip = Math.max(0, parseInt(req.query.skip as string) || 0);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const filter: Record<string, any> = {};
+    if (req.query["name"] !== undefined) {
+      const raw = req.query["name"];
+      if (typeof raw === "string") {
+        filter["name"] = raw;
+      }
+    }
+    if (req.query["species"] !== undefined) {
+      const raw = req.query["species"];
+      if (typeof raw === "string") {
+        filter["species"] = raw;
+      }
+    }
+    if (req.query["breed"] !== undefined) {
+      const raw = req.query["breed"];
+      if (typeof raw === "string") {
+        filter["breed"] = raw;
+      }
+    }
+    if (req.query["owner_id"] !== undefined) {
+      const raw = req.query["owner_id"];
+      if (typeof raw === "string") {
+        filter["owner_id"] = raw;
+      }
+    }
+    const q = req.query["q"];
+    if (typeof q === "string" && q.length > 0) {
+      const rx = new RegExp(escapeRegex(q), "i");
+      filter["$or"] = [
+        { "name": rx },
+        { "species": rx },
+        { "breed": rx },
+      ];
+    }
+    const sortable: string[] = ["name", "species", "breed", "date_of_birth", "owner_id"];
+    const sortByRaw = req.query["sort_by"];
+    const sortBy = typeof sortByRaw === "string" && sortable.includes(sortByRaw) ? sortByRaw : "_id";
+    const sortDir = req.query["sort_dir"] === "asc" ? 1 : -1;
+    const items = await Patient.find(filter)
+      .select("id name species breed date_of_birth owner_id created_at createdAt updatedAt")
+      .sort({ [sortBy]: sortDir })
+      .skip(skip)
+      .limit(limit);
+    res.json(items);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.get("/patients/:id", async (req: Request, res: Response) => {
-  const item = await Patient.findById(req.params.id);
-  if (!item) return res.status(404).json({ error: "Patient not found" });
-  res.json(item);
+
+
+router.get("/patients/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Patient.findById(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: "Patient not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.post("/patients", async (req: Request, res: Response) => {
-  const item = await Patient.create(req.body);
-  res.status(201).json(item);
+router.post("/patients",
+  async (req: Request, res: Response) => {
+  try {
+    const item = await Patient.create(sanitizeBody(req.body));
+    res.status(201).json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.put("/patients/:id", async (req: Request, res: Response) => {
-  const item = await Patient.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!item) return res.status(404).json({ error: "Patient not found" });
-  res.json(item);
+router.put("/patients/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Patient.findByIdAndUpdate(
+      req.params.id,
+      sanitizeBody(req.body),
+      { new: true, runValidators: true }
+    );
+    if (!item) {
+      res.status(404).json({ error: "Patient not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.delete("/patients/:id", async (req: Request, res: Response) => {
-  const result = await Patient.findByIdAndDelete(req.params.id);
-  if (!result) return res.status(404).json({ error: "Patient not found" });
-  res.json({ ok: true });
+router.patch("/patients/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Patient.findByIdAndUpdate(
+      req.params.id,
+      { $set: sanitizeBody(req.body) },
+      { new: true, runValidators: true }
+    );
+    if (!item) {
+      res.status(404).json({ error: "Patient not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete("/patients/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const result = await Patient.findByIdAndDelete(req.params.id);
+    if (!result) {
+      res.status(404).json({ error: "Patient not found" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ── Appointment ──────────────────────────────────────────
 
 
-router.get("/appointments", async (_req: Request, res: Response) => {
-  const items = await Appointment.find().sort({ _id: -1 }).limit(50);
-  res.json(items);
+router.get("/appointments",
+  async (req: Request, res: Response) => {
+  try {
+    const skip = Math.max(0, parseInt(req.query.skip as string) || 0);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit as string) || 50));
+    const filter: Record<string, any> = {};
+    if (req.query["patient_id"] !== undefined) {
+      const raw = req.query["patient_id"];
+      if (typeof raw === "string") {
+        filter["patient_id"] = raw;
+      }
+    }
+    if (req.query["owner_id"] !== undefined) {
+      const raw = req.query["owner_id"];
+      if (typeof raw === "string") {
+        filter["owner_id"] = raw;
+      }
+    }
+    if (req.query["reason"] !== undefined) {
+      const raw = req.query["reason"];
+      if (typeof raw === "string") {
+        filter["reason"] = raw;
+      }
+    }
+    if (req.query["status"] !== undefined) {
+      const raw = req.query["status"];
+      if (typeof raw === "string") {
+        filter["status"] = raw;
+      }
+    }
+    const q = req.query["q"];
+    if (typeof q === "string" && q.length > 0) {
+      const rx = new RegExp(escapeRegex(q), "i");
+      filter["$or"] = [
+        { "reason": rx },
+        { "notes": rx },
+      ];
+    }
+    const sortable: string[] = ["patient_id", "owner_id", "appointment_date", "status"];
+    const sortByRaw = req.query["sort_by"];
+    const sortBy = typeof sortByRaw === "string" && sortable.includes(sortByRaw) ? sortByRaw : "_id";
+    const sortDir = req.query["sort_dir"] === "asc" ? 1 : -1;
+    const items = await Appointment.find(filter)
+      .select("id patient_id owner_id appointment_date reason status notes created_at createdAt updatedAt")
+      .sort({ [sortBy]: sortDir })
+      .skip(skip)
+      .limit(limit);
+    res.json(items);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.get("/appointments/:id", async (req: Request, res: Response) => {
-  const item = await Appointment.findById(req.params.id);
-  if (!item) return res.status(404).json({ error: "Appointment not found" });
-  res.json(item);
+
+
+router.get("/appointments/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Appointment.findById(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.post("/appointments", async (req: Request, res: Response) => {
-  const item = await Appointment.create(req.body);
-  res.status(201).json(item);
+router.post("/appointments",
+  async (req: Request, res: Response) => {
+  try {
+    const item = await Appointment.create(sanitizeBody(req.body));
+    res.status(201).json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.put("/appointments/:id", async (req: Request, res: Response) => {
-  const item = await Appointment.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!item) return res.status(404).json({ error: "Appointment not found" });
-  res.json(item);
+router.put("/appointments/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Appointment.findByIdAndUpdate(
+      req.params.id,
+      sanitizeBody(req.body),
+      { new: true, runValidators: true }
+    );
+    if (!item) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
-router.delete("/appointments/:id", async (req: Request, res: Response) => {
-  const result = await Appointment.findByIdAndDelete(req.params.id);
-  if (!result) return res.status(404).json({ error: "Appointment not found" });
-  res.json({ ok: true });
+router.patch("/appointments/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const item = await Appointment.findByIdAndUpdate(
+      req.params.id,
+      { $set: sanitizeBody(req.body) },
+      { new: true, runValidators: true }
+    );
+    if (!item) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+    res.json(item);
+  } catch (err: any) {
+    if (err.name === "ValidationError") {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete("/appointments/:id",
+  async (req: Request, res: Response) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400).json({ error: "Invalid ID format" });
+      return;
+    }
+    const result = await Appointment.findByIdAndDelete(req.params.id);
+    if (!result) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 

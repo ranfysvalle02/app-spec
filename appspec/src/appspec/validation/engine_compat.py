@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from appspec.validation import ValidationIssue
 
 
-def check_engine_compat(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
+def check_engine_compat(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     """Warn about features that don't translate cleanly to the chosen engine."""
     from appspec.engines import get_adapter
     from appspec.validation import ValidationIssue

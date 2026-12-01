@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
+import logging
 from typing import Any
 
 try:
@@ -10,6 +13,10 @@ try:
 except ImportError:
     litellm = None  # type: ignore[assignment]
 
+from pydantic import ValidationError
+
+from appspec.llm.client import DEFAULT_MODEL, check_litellm, log_usage
+from appspec.llm.prompts import SCHEMA_PROMPT, get_seed_prompt
 from appspec.models import (
     AppSpec,
     CrudOperation,
@@ -22,10 +29,101 @@ from appspec.models import (
     SectionType,
 )
 from appspec.validation import validate
-from appspec.llm.client import check_litellm, log_usage, DEFAULT_MODEL
-from appspec.llm.prompts import SCHEMA_PROMPT, get_seed_prompt
+
+logger = logging.getLogger("appspec.llm")
 
 _LLM_TIMEOUT_SECONDS = 60
+
+# Transient-error retry policy for a single LLM call (network blips, 429s, 5xx).
+_MAX_TRANSIENT_ATTEMPTS = 3
+_BACKOFF_BASE_SECONDS = 0.5
+_BACKOFF_CAP_SECONDS = 8.0
+
+
+async def _acompletion(
+    *,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    response_schema: Any | None = None,
+) -> Any:
+    """Call ``litellm.acompletion`` with structured-output and resilience.
+
+    Behaviour:
+      1. If ``response_schema`` is provided (a Pydantic model class or a
+         ``{"type": "json_schema", ...}`` dict), attempt a single structured
+         ("JSON Schema mode") completion first. Any failure falls back to the
+         portable ``{"type": "json_object"}`` mode rather than aborting.
+      2. The ``json_object`` fallback is retried with exponential backoff so
+         transient provider errors (timeouts, rate limits, 5xx) recover
+         automatically instead of bubbling up on the first hiccup.
+    """
+    last_exc: Exception | None = None
+
+    if response_schema is not None:
+        try:
+            return await litellm.acompletion(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                response_format=response_schema,
+                timeout=_LLM_TIMEOUT_SECONDS,
+            )
+        except Exception as exc:  # noqa: BLE001 - provider SDKs raise many types
+            last_exc = exc
+            logger.warning(
+                "Structured JSON-schema completion failed; "
+                "falling back to json_object mode: %s",
+                exc,
+            )
+
+    for attempt in range(_MAX_TRANSIENT_ATTEMPTS):
+        try:
+            return await litellm.acompletion(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                response_format={"type": "json_object"},
+                timeout=_LLM_TIMEOUT_SECONDS,
+            )
+        except Exception as exc:  # noqa: BLE001 - provider SDKs raise many types
+            last_exc = exc
+            if attempt < _MAX_TRANSIENT_ATTEMPTS - 1:
+                delay = min(_BACKOFF_BASE_SECONDS * (2**attempt), _BACKOFF_CAP_SECONDS)
+                logger.warning(
+                    "LLM completion failed (attempt %d/%d), retrying in %.1fs: %s",
+                    attempt + 1,
+                    _MAX_TRANSIENT_ATTEMPTS,
+                    delay,
+                    exc,
+                )
+                await asyncio.sleep(delay)
+
+    raise last_exc or RuntimeError("litellm.acompletion returned no response")
+
+
+def _seed_response_schema(spec: AppSpec) -> dict[str, Any]:
+    """Build a JSON-schema response format whose keys are collection names.
+
+    Kept intentionally permissive (``items`` is a free-form object) so the
+    model can produce rich documents while still being nudged toward the
+    correct top-level shape. Falls back to ``json_object`` automatically if a
+    provider rejects it (see :func:`_acompletion`).
+    """
+    properties = {
+        entity.collection: {"type": "array", "items": {"type": "object"}}
+        for entity in spec.entities
+    }
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "seed_data",
+            "schema": {
+                "type": "object",
+                "properties": properties,
+            },
+        },
+    }
 
 
 def _ensure_endpoints(spec: AppSpec) -> AppSpec:
@@ -167,12 +265,11 @@ async def create_spec(
     last_error: Exception | None = None
 
     for attempt in range(1, max_retries + 2):
-        response = await litellm.acompletion(
+        response = await _acompletion(
             model=model,
             messages=messages,
             temperature=temperature,
-            response_format={"type": "json_object"},
-            timeout=_LLM_TIMEOUT_SECONDS,
+            response_schema=AppSpec,
         )
         log_usage(response, f"schema (attempt {attempt})")
 
@@ -183,7 +280,7 @@ async def create_spec(
 
         try:
             spec = AppSpec.from_json(raw_content)
-        except Exception as e:
+        except (ValidationError, ValueError) as e:
             last_error = ValueError(f"Failed to parse LLM output as AppSpec: {e}")
             messages.append({"role": "assistant", "content": raw_content})
             messages.append({
@@ -262,7 +359,7 @@ def _fallback_value(field: Any, entity_name: str, index: int) -> Any:
     return f"sample_{field.name}_{n}"
 
 
-def _fallback_seed_data(spec: "AppSpec", docs_per_collection: int = 10) -> dict[str, list[dict[str, Any]]]:
+def _fallback_seed_data(spec: AppSpec, docs_per_collection: int = 10) -> dict[str, list[dict[str, Any]]]:
     """Build deterministic fallback seed data for all collections."""
     fallback: dict[str, list[dict[str, Any]]] = {}
     for entity in spec.entities:
@@ -284,7 +381,7 @@ def _fallback_seed_data(spec: "AppSpec", docs_per_collection: int = 10) -> dict[
 
 
 def _normalize_seed_data(
-    data: dict[str, list[dict[str, Any]]], spec: "AppSpec", docs_per_collection: int = 10
+    data: dict[str, list[dict[str, Any]]], spec: AppSpec, docs_per_collection: int = 10
 ) -> dict[str, list[dict[str, Any]]]:
     """Ensure every collection gets usable docs, filling gaps deterministically."""
     normalized: dict[str, list[dict[str, Any]]] = {}
@@ -326,9 +423,13 @@ def _normalize_seed_data(
 
             # Clamp enum values to the allowed list so charts group correctly.
             for field in non_ref_fields:
-                if field.type.value == "enum" and field.enum_values and field.name in doc:
-                    if doc[field.name] not in field.enum_values:
-                        doc[field.name] = field.enum_values[idx % len(field.enum_values)]
+                if (
+                    field.type.value == "enum"
+                    and field.enum_values
+                    and field.name in doc
+                    and doc[field.name] not in field.enum_values
+                ):
+                    doc[field.name] = field.enum_values[idx % len(field.enum_values)]
 
             docs.append(doc)
 
@@ -338,7 +439,7 @@ def _normalize_seed_data(
 
 
 def _sanitize_seed_data(
-    data: dict[str, list[dict[str, Any]]], spec: "AppSpec"
+    data: dict[str, list[dict[str, Any]]], spec: AppSpec
 ) -> dict[str, list[dict[str, Any]]]:
     """Strip reference fields and reserved keys from LLM-generated seed data."""
     ref_fields: dict[str, set[str]] = {}
@@ -356,6 +457,73 @@ def _sanitize_seed_data(
             for doc in docs if isinstance(doc, dict)
         ]
     return cleaned
+
+
+def backfill_sample_refs(
+    data: dict[str, list[dict[str, Any]]], spec: AppSpec
+) -> dict[str, list[dict[str, Any]]]:
+    """Assign stable ids and wire up reference fields in seed data.
+
+    Reference fields are stripped during sanitisation/normalisation so that
+    invalid LLM-provided ids never leak through. This re-introduces them
+    *correctly*: every document gets a deterministic id, then each reference
+    field is populated round-robin from the referenced collection's records.
+
+    Without this, generated apps crash on insert — SQL rejects ``NULL`` values
+    for ``NOT NULL`` foreign keys, and Mongo documents reference nothing.
+
+    Mutates ``data`` in place and returns it.
+    """
+    if not data:
+        return data
+
+    is_sql = spec.database.engine.value == "postgresql"
+
+    # Phase 1: ensure every seed doc has a stable _id / id so references resolve.
+    for coll, docs in data.items():
+        if not isinstance(docs, list):
+            continue
+        coll_hex = hashlib.md5(coll.encode(), usedforsecurity=False).hexdigest()
+        for i, doc in enumerate(docs):
+            if not isinstance(doc, dict):
+                continue
+            if not doc.get("_id") and not doc.get("id"):
+                if is_sql:
+                    doc["id"] = f"00000000-0000-4000-{coll_hex[:4]}-{coll_hex[4:12]}{i:04x}"
+                else:
+                    doc["_id"] = f"{coll_hex[:20]}{i:04x}"
+
+    # Phase 2: backfill reference fields with real ids from the target collection.
+    entities = {e.collection: e for e in spec.entities}
+    for coll, docs in data.items():
+        if not isinstance(docs, list):
+            continue
+        entity = entities.get(coll)
+        if not entity:
+            continue
+        ref_fields = [
+            f for f in entity.fields if f.type.value == "reference" and f.reference
+        ]
+        for rf in ref_fields:
+            target_docs = data.get(rf.reference, [])
+            if not target_docs:
+                continue
+            valid_ids = {
+                d.get("_id") or d.get("id")
+                for d in target_docs
+                if isinstance(d, dict)
+            } - {None}
+            pick = 0
+            for doc in docs:
+                if not isinstance(doc, dict):
+                    continue
+                current = doc.get(rf.name)
+                if current and current in valid_ids:
+                    continue
+                target = target_docs[pick % len(target_docs)]
+                doc[rf.name] = target.get("_id") or target.get("id")
+                pick += 1
+    return data
 
 
 async def create_sample_data(
@@ -396,13 +564,14 @@ async def create_sample_data(
         {"role": "user", "content": user_msg},
     ]
 
+    seed_schema = _seed_response_schema(spec)
+
     for attempt in range(1, max_retries + 2):
-        response = await litellm.acompletion(
+        response = await _acompletion(
             model=model,
             messages=messages,
             temperature=temperature,
-            response_format={"type": "json_object"},
-            timeout=_LLM_TIMEOUT_SECONDS,
+            response_schema=seed_schema,
         )
         log_usage(response, f"seed (attempt {attempt})")
 
@@ -429,10 +598,10 @@ async def create_sample_data(
 
         data = _sanitize_seed_data(data, spec)
         data = _normalize_seed_data(data, spec)
-        return data
+        return backfill_sample_refs(data, spec)
 
     # Final bulletproof fallback: never leave generated apps without seed payload.
-    return _fallback_seed_data(spec)
+    return backfill_sample_refs(_fallback_seed_data(spec), spec)
 
 
 def create_spec_sync(

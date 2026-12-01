@@ -5,15 +5,18 @@ from __future__ import annotations
 import click
 from rich.table import Table
 
-from appspec.cli.main import main, console, _load_spec
+from appspec.cli.main import _load_spec, console, main, resolve_mongodb_uri
+
+_URI_HELP = "MongoDB connection URI (default: $APPSPEC_MONGODB_URI or $MONGODB_URI)"
 
 
 @main.command()
-@click.option("--uri", required=True, help="MongoDB connection URI")
-def push(uri: str):
+@click.option("--uri", default=None, help=_URI_HELP)
+def push(uri: str | None):
     """Persist the current spec to MongoDB."""
     import asyncio
 
+    uri = resolve_mongodb_uri(uri)
     spec, folder = _load_spec()
 
     async def _push():
@@ -32,11 +35,13 @@ def push(uri: str):
 
 @main.command("search")
 @click.argument("query")
-@click.option("--uri", required=True, help="MongoDB connection URI")
+@click.option("--uri", default=None, help=_URI_HELP)
 @click.option("--limit", default=10, help="Maximum results")
-def search_specs(query: str, uri: str, limit: int):
+def search_specs(query: str, uri: str | None, limit: int):
     """Full-text search across all specs in MongoDB."""
     import asyncio
+
+    uri = resolve_mongodb_uri(uri)
 
     async def _search():
         from appspec.store.mongodb import AppSpecStore
@@ -68,10 +73,12 @@ def search_specs(query: str, uri: str, limit: int):
 
 
 @main.command("stats")
-@click.option("--uri", required=True, help="MongoDB connection URI")
-def stats(uri: str):
+@click.option("--uri", default=None, help=_URI_HELP)
+def stats(uri: str | None):
     """Show analytics across all specs stored in MongoDB."""
     import asyncio
+
+    uri = resolve_mongodb_uri(uri)
 
     async def _stats():
         from appspec.store.mongodb import AppSpecStore
@@ -102,10 +109,12 @@ def stats(uri: str):
 
 
 @main.command("audit")
-@click.option("--uri", required=True, help="MongoDB connection URI")
-def audit(uri: str):
+@click.option("--uri", default=None, help=_URI_HELP)
+def audit(uri: str | None):
     """Run governance audit across all specs in MongoDB."""
     import asyncio
+
+    uri = resolve_mongodb_uri(uri)
 
     async def _audit():
         from appspec.store.mongodb import AppSpecStore

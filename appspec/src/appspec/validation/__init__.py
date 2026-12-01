@@ -5,11 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from appspec.validation.schema import check_naming, check_cross_references
-from appspec.validation.quality import check_entity_quality, check_endpoint_quality, check_schema_design
-from appspec.validation.safety import check_safety
+from appspec.validation.auth import check_auth
 from appspec.validation.engine_compat import check_engine_compat
 from appspec.validation.pages import check_pages
+from appspec.validation.quality import (
+    check_endpoint_quality,
+    check_entity_quality,
+    check_schema_design,
+)
+from appspec.validation.safety import check_safety
+from appspec.validation.schema import check_cross_references, check_naming
 
 if TYPE_CHECKING:
     from appspec.models import AppSpec
@@ -46,7 +51,7 @@ class ValidationResult:
         return ", ".join(parts)
 
 
-def validate(spec: "AppSpec") -> ValidationResult:
+def validate(spec: AppSpec) -> ValidationResult:
     """Run all validation checks on an AppSpec document."""
     issues: list[ValidationIssue] = []
 
@@ -58,6 +63,7 @@ def validate(spec: "AppSpec") -> ValidationResult:
     check_engine_compat(spec, issues)
     check_safety(spec, issues)
     check_pages(spec, issues)
+    check_auth(spec, issues)
 
     has_errors = any(i.severity == "error" for i in issues)
     return ValidationResult(valid=not has_errors, issues=issues)

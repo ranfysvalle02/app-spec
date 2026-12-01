@@ -15,9 +15,8 @@ print(`[03-seed] Inserting demo data into ${DB_NAME}`);
 
 // ── Owner (owners) — 5 documents ──
 try {
-  const ownersResult = db.owners.insertMany([
+  const ownersResult = db.getCollection("owners").insertMany([
     {
-      id: "owner_1",
       first_name: "Alice",
       last_name: "Smith",
       email: "alice.smith@example.com",
@@ -27,7 +26,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "owner_2",
       first_name: "Bob",
       last_name: "Johnson",
       email: "bob.johnson@example.com",
@@ -37,7 +35,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "owner_3",
       first_name: "Charlie",
       last_name: "Brown",
       email: "charlie.brown@example.com",
@@ -47,7 +44,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "owner_4",
       first_name: "Diana",
       last_name: "Prince",
       email: "diana.prince@example.com",
@@ -57,7 +53,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "owner_5",
       first_name: "Edward",
       last_name: "Clark",
       email: "edward.clark@example.com",
@@ -74,9 +69,8 @@ try {
 
 // ── Patient (patients) — 5 documents ──
 try {
-  const patientsResult = db.patients.insertMany([
+  const patientsResult = db.getCollection("patients").insertMany([
     {
-      id: "patient_1",
       name: "Buddy",
       species: "Dog",
       breed: "Golden Retriever",
@@ -86,7 +80,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "patient_2",
       name: "Whiskers",
       species: "Cat",
       breed: "Siamese",
@@ -96,7 +89,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "patient_3",
       name: "Tweety",
       species: "Bird",
       breed: "Canary",
@@ -106,7 +98,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "patient_4",
       name: "Hoppy",
       species: "Rabbit",
       breed: "Dutch",
@@ -116,7 +107,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "patient_5",
       name: "Shadow",
       species: "Dog",
       breed: "German Shepherd",
@@ -133,9 +123,8 @@ try {
 
 // ── Appointment (appointments) — 5 documents ──
 try {
-  const appointmentsResult = db.appointments.insertMany([
+  const appointmentsResult = db.getCollection("appointments").insertMany([
     {
-      id: "appointment_1",
       patient_id: "patient_1",
       owner_id: "owner_1",
       appointment_date: new Date("2024-04-10T10:00:00Z"),
@@ -146,7 +135,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "appointment_2",
       patient_id: "patient_2",
       owner_id: "owner_2",
       appointment_date: new Date("2024-03-01T14:30:00Z"),
@@ -157,7 +145,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "appointment_3",
       patient_id: "patient_3",
       owner_id: "owner_3",
       appointment_date: new Date("2024-03-15T11:00:00Z"),
@@ -168,7 +155,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "appointment_4",
       patient_id: "patient_4",
       owner_id: "owner_4",
       appointment_date: new Date("2024-02-25T09:30:00Z"),
@@ -179,7 +165,6 @@ try {
       updated_at: new Date()
     },
     {
-      id: "appointment_5",
       patient_id: "patient_5",
       owner_id: "owner_5",
       appointment_date: new Date("2024-04-20T16:00:00Z"),
@@ -197,8 +182,8 @@ try {
 
 
 // Summary
-print("  owners: " + db.owners.countDocuments() + " total documents");
-print("  patients: " + db.patients.countDocuments() + " total documents");
-print("  appointments: " + db.appointments.countDocuments() + " total documents");
+print("  owners: " + db.getCollection("owners").countDocuments() + " total documents");
+print("  patients: " + db.getCollection("patients").countDocuments() + " total documents");
+print("  appointments: " + db.getCollection("appointments").countDocuments() + " total documents");
 
 print("[03-seed] Done.");

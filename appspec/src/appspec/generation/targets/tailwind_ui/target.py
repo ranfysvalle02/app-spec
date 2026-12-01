@@ -48,10 +48,10 @@ class TailwindUITarget(BaseTarget):
     name = "tailwind-ui"
     description = "Zero-build Tailwind CSS + vanilla JS frontend with composable page sections (backend-agnostic)"
 
-    def supports(self, spec: "AppSpec") -> bool:
+    def supports(self, spec: AppSpec) -> bool:
         return bool(spec.entities)
 
-    def render(self, spec: "AppSpec") -> dict[str, str]:
+    def render(self, spec: AppSpec) -> dict[str, str]:
         from appspec.llm.pipeline import _ensure_pages
 
         spec = _ensure_pages(spec)
@@ -62,6 +62,11 @@ class TailwindUITarget(BaseTarget):
             for page in pages
             for section in page.sections
         )
+        has_maps = any(
+            section.type == SectionType.MAP
+            for page in pages
+            for section in page.sections
+        )
 
         env = _env()
         html = env.get_template("base.html.jinja").render(
@@ -69,5 +74,40 @@ class TailwindUITarget(BaseTarget):
             pages=pages,
             pages_json=_pages_to_json(pages),
             has_charts=has_charts,
+            has_maps=has_maps,
+            endpoint_roles_json=json.dumps(_endpoint_roles(spec)),
         )
         return {"index.html": html}
+
+
+def _endpoint_roles(spec: AppSpec) -> dict[str, dict[str, Any]]:
+    """Map each collection to the roles allowed for write operations.
+
+    Value semantics per operation:
+      * ``None``  – no such endpoint is declared for the entity.
+      * ``[]``    – endpoint exists with no role restriction (any caller).
+      * ``[...]`` – endpoint exists and is limited to the listed roles.
+
+    The frontend uses this to hide create/edit/delete controls that the
+    signed-in user's role is not permitted to use.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for entity in spec.entities:
+        perms: dict[str, Any] = {}
+        for op in ("create", "update", "delete"):
+            matching = [
+                ep
+                for ep in spec.endpoints
+                if ep.entity == entity.name and ep.operation.value == op
+            ]
+            if not matching:
+                perms[op] = None
+            elif any(not ep.roles for ep in matching):
+                perms[op] = []
+            else:
+                merged: set[str] = set()
+                for ep in matching:
+                    merged.update(ep.roles)
+                perms[op] = sorted(merged)
+        out[entity.collection] = perms
+    return out

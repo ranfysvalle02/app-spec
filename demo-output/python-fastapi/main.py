@@ -7,12 +7,24 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 
 from database import connect_db, close_db
 from routes import router
+from auth import auth_router
+
+load_dotenv()
+
+# Comma-separated list of allowed browser origins. "*" cannot be combined with
+# credentialed requests, so an explicit allowlist is used instead.
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:8000,http://localhost:3000").split(",")
+    if o.strip()
+]
 
 
 @asynccontextmanager
@@ -31,13 +43,14 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
 
 
 @app.get("/")

@@ -92,7 +92,8 @@ AppSpec ships with pluggable code generation targets:
 | Target | Stack | Engine |
 |--------|-------|--------|
 | `python-fastapi` | Python + FastAPI + PyMongo/SQLAlchemy | MongoDB, PostgreSQL |
-| `typescript-express` | TypeScript + Express + Mongoose | MongoDB |
+| `typescript-express` | TypeScript + Express + Mongoose/pg | MongoDB, PostgreSQL |
+| `openapi` | OpenAPI 3.1.0 specification (`openapi.json`) | Any |
 | `mongodb-artifacts` | MongoDB-native JS scripts | MongoDB |
 | `sql-artifacts` | PostgreSQL SQL scripts | PostgreSQL |
 | `tailwind-ui` | Tailwind CSS + vanilla JS | Any (REST API) |

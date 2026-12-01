@@ -21,7 +21,7 @@ class BaseTarget(ABC):
     description: str = ""
 
     @abstractmethod
-    def render(self, spec: "AppSpec") -> dict[str, str]:
+    def render(self, spec: AppSpec) -> dict[str, str]:
         """Produce files from an AppSpec. Returns ``{filepath: content}``.
 
         **Must be deterministic** — identical spec -> identical output.
@@ -30,6 +30,6 @@ class BaseTarget(ABC):
         ...
 
     @abstractmethod
-    def supports(self, spec: "AppSpec") -> bool:
+    def supports(self, spec: AppSpec) -> bool:
         """Return True if this target can render the given spec."""
         ...

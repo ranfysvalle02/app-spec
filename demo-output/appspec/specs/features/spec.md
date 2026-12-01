@@ -22,4 +22,12 @@ A comprehensive application for managing pet owners, their pets (patients), and 
 | UI Framework | tailwind |
 
 
+## Sample Data
+
+### `owners` (5 samples)
+
+### `patients` (5 samples)
+
+### `appointments` (5 samples)
+
 

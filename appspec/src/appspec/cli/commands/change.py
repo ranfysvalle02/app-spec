@@ -7,8 +7,10 @@ import json
 import sys
 
 import click
+from jinja2 import TemplateError
+from pydantic import ValidationError
 
-from appspec.cli.main import main, console, _find_appspec_dir
+from appspec.cli.main import _find_appspec_dir, atomic_write_text, console, main
 
 
 def _deep_merge(base: dict, delta: dict) -> dict:
@@ -46,7 +48,7 @@ def change_new(change_id: str):
     try:
         tmpl = env.get_template("change_proposal.md.jinja")
         proposal_content = tmpl.render(change_id=change_id)
-    except Exception:
+    except TemplateError:
         proposal_content = f"# Change Proposal: {change_id}\n\n## Summary\n\n## Tasks\n"
 
     (changes_dir / "proposal.md").write_text(proposal_content, encoding="utf-8")
@@ -109,7 +111,7 @@ def change_apply(change_id: str, yes: bool):
 
     try:
         new_spec = AppSpec.from_dict(merged)
-    except Exception as e:
+    except (ValidationError, ValueError, TypeError) as e:
         console.print(f"[red]Merged spec is invalid:[/red] {e}")
         sys.exit(1)
 
@@ -123,12 +125,11 @@ def change_apply(change_id: str, yes: bool):
     console.print(f"\n[bold]Changes from '{change_id}':[/bold]")
     console.print_json(json.dumps(delta, indent=2))
 
-    if not yes:
-        if not click.confirm("\nApply this delta to appspec.json?"):
-            console.print("[yellow]Aborted.[/yellow]")
-            return
+    if not yes and not click.confirm("\nApply this delta to appspec.json?"):
+        console.print("[yellow]Aborted.[/yellow]")
+        return
 
-    spec_path.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+    atomic_write_text(spec_path, json.dumps(merged, indent=2) + "\n")
     console.print(f"\n[green]Applied '{change_id}' to appspec.json[/green]")
 
     if result.warnings:

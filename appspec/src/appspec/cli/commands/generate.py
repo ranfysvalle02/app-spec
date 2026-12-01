@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import click
 from rich.table import Table
 
-from appspec.cli.main import main, console, _load_spec
+from appspec.cli.main import _load_spec, console, main
 
 
 @main.command()
@@ -16,12 +17,29 @@ from appspec.cli.main import main, console, _load_spec
 def generate(target: str, output: str):
     """Generate code from the spec using a deterministic target."""
     from appspec.generation.registry import generate as run_generate
+    from appspec.generation.registry import get_registry
 
     spec, folder = _load_spec()
+
+    available = get_registry().list_targets()
+    if target not in available:
+        console.print(
+            f"[red]Unknown target '{target}'.[/red]\n"
+            f"Available targets: {', '.join(available) or '(none)'}\n"
+            "Run [bold]appspec targets[/bold] for details."
+        )
+        sys.exit(1)
+
+    try:
+        files = run_generate(spec, target)
+    except Exception as e:  # noqa: BLE001 - surface any render failure cleanly
+        console.print(
+            f"[red]Generation failed for target '{target}':[/red] {e}"
+        )
+        sys.exit(1)
+
     output_dir = Path(output)
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    files = run_generate(spec, target)
 
     for filepath, content in files.items():
         full_path = output_dir / filepath

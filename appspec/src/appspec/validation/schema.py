@@ -16,7 +16,7 @@ _COLLECTION_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _PASCAL_RE = re.compile(r"^[A-Z][a-zA-Z0-9]*$")
 
 
-def check_naming(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
+def check_naming(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     from appspec.validation import ValidationIssue
 
     if not _SLUG_RE.match(spec.slug):
@@ -63,7 +63,7 @@ def check_naming(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
             seen_fields.add(fld.name)
 
 
-def check_cross_references(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
+def check_cross_references(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     from appspec.validation import ValidationIssue
 
     entity_names = {e.name for e in spec.entities}
@@ -78,13 +78,16 @@ def check_cross_references(spec: "AppSpec", issues: list["ValidationIssue"]) -> 
                 ))
 
         for j, fld in enumerate(entity.fields):
-            if fld.type == FieldType.REFERENCE and fld.reference:
-                if fld.reference not in collection_names:
-                    issues.append(ValidationIssue(
-                        "error", f"entities[{i}].fields[{j}].reference",
-                        f"Field '{entity.name}.{fld.name}' references unknown collection "
-                        f"'{fld.reference}'"
-                    ))
+            if (
+                fld.type == FieldType.REFERENCE
+                and fld.reference
+                and fld.reference not in collection_names
+            ):
+                issues.append(ValidationIssue(
+                    "error", f"entities[{i}].fields[{j}].reference",
+                    f"Field '{entity.name}.{fld.name}' references unknown collection "
+                    f"'{fld.reference}'"
+                ))
 
     for k, ep in enumerate(spec.endpoints):
         if ep.entity not in entity_names:

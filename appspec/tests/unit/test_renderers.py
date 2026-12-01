@@ -1,5 +1,9 @@
 """Tests for the Markdown renderers."""
 
+from appspec.generation.renderers import render_all
+from appspec.generation.renderers.api import render as render_api
+from appspec.generation.renderers.data_model import render as render_data_model
+from appspec.generation.renderers.features import render as render_features
 from appspec.models import (
     AppSpec,
     AuthSpec,
@@ -10,10 +14,6 @@ from appspec.models import (
     FieldType,
     HttpMethod,
 )
-from appspec.generation.renderers import render_all
-from appspec.generation.renderers.data_model import render as render_data_model
-from appspec.generation.renderers.api import render as render_api
-from appspec.generation.renderers.features import render as render_features
 
 
 def _make_spec() -> AppSpec:

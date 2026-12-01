@@ -18,32 +18,40 @@ print(`[02-indexes] Creating indexes in ${DB_NAME}`);
 
 
 try {
-  db.owners.createIndex(
+  db.getCollection("owners").createIndex(
     { "first_name": 1 },
     { name: "owners_first_name_filter" }
   );
 } catch (e) { print(`  SKIP: owners.first_name filter — ${e.message}`); }
 try {
-  db.owners.createIndex(
+  db.getCollection("owners").createIndex(
     { "last_name": 1 },
     { name: "owners_last_name_filter" }
   );
 } catch (e) { print(`  SKIP: owners.last_name filter — ${e.message}`); }
 try {
-  db.owners.createIndex(
+  db.getCollection("owners").createIndex(
     { "email": 1 },
     { name: "owners_email_filter" }
   );
 } catch (e) { print(`  SKIP: owners.email filter — ${e.message}`); }
 
 try {
-  db.owners.createIndex(
+  db.getCollection("owners").createIndex(
     { "created_at": -1 },
     { name: "owners_created_at_sort" }
   );
 } catch (e) { print(`  SKIP: owners.created_at sort — ${e.message}`); }
 
 
+
+
+try {
+  db.getCollection("owners").createIndex(
+    { "first_name": 1, "last_name": 1, "email": 1, "created_at": -1 },
+    { name: "owners_esr_compound" }
+  );
+} catch (e) { print(`  SKIP: owners compound — ${e.message}`); }
 
 print(`  owners: indexes done`);
 
@@ -52,44 +60,52 @@ print(`  owners: indexes done`);
 
 
 try {
-  db.patients.createIndex(
+  db.getCollection("patients").createIndex(
     { "name": 1 },
     { name: "patients_name_filter" }
   );
 } catch (e) { print(`  SKIP: patients.name filter — ${e.message}`); }
 try {
-  db.patients.createIndex(
+  db.getCollection("patients").createIndex(
     { "species": 1 },
     { name: "patients_species_filter" }
   );
 } catch (e) { print(`  SKIP: patients.species filter — ${e.message}`); }
 try {
-  db.patients.createIndex(
+  db.getCollection("patients").createIndex(
     { "breed": 1 },
     { name: "patients_breed_filter" }
   );
 } catch (e) { print(`  SKIP: patients.breed filter — ${e.message}`); }
 try {
-  db.patients.createIndex(
+  db.getCollection("patients").createIndex(
     { "owner_id": 1 },
     { name: "patients_owner_id_filter" }
   );
 } catch (e) { print(`  SKIP: patients.owner_id filter — ${e.message}`); }
 
 try {
-  db.patients.createIndex(
+  db.getCollection("patients").createIndex(
     { "date_of_birth": -1 },
     { name: "patients_date_of_birth_sort" }
   );
 } catch (e) { print(`  SKIP: patients.date_of_birth sort — ${e.message}`); }
 try {
-  db.patients.createIndex(
+  db.getCollection("patients").createIndex(
     { "created_at": -1 },
     { name: "patients_created_at_sort" }
   );
 } catch (e) { print(`  SKIP: patients.created_at sort — ${e.message}`); }
 
 
+
+
+try {
+  db.getCollection("patients").createIndex(
+    { "name": 1, "species": 1, "breed": 1, "owner_id": 1, "date_of_birth": -1, "created_at": -1 },
+    { name: "patients_esr_compound" }
+  );
+} catch (e) { print(`  SKIP: patients compound — ${e.message}`); }
 
 print(`  patients: indexes done`);
 
@@ -98,44 +114,58 @@ print(`  patients: indexes done`);
 
 
 try {
-  db.appointments.createIndex(
+  db.getCollection("appointments").createIndex(
     { "patient_id": 1 },
     { name: "appointments_patient_id_filter" }
   );
 } catch (e) { print(`  SKIP: appointments.patient_id filter — ${e.message}`); }
 try {
-  db.appointments.createIndex(
+  db.getCollection("appointments").createIndex(
     { "owner_id": 1 },
     { name: "appointments_owner_id_filter" }
   );
 } catch (e) { print(`  SKIP: appointments.owner_id filter — ${e.message}`); }
 try {
-  db.appointments.createIndex(
+  db.getCollection("appointments").createIndex(
     { "appointment_date": 1 },
     { name: "appointments_appointment_date_filter" }
   );
 } catch (e) { print(`  SKIP: appointments.appointment_date filter — ${e.message}`); }
 try {
-  db.appointments.createIndex(
+  db.getCollection("appointments").createIndex(
     { "reason": 1 },
     { name: "appointments_reason_filter" }
   );
 } catch (e) { print(`  SKIP: appointments.reason filter — ${e.message}`); }
 try {
-  db.appointments.createIndex(
+  db.getCollection("appointments").createIndex(
     { "status": 1 },
     { name: "appointments_status_filter" }
   );
 } catch (e) { print(`  SKIP: appointments.status filter — ${e.message}`); }
 
 try {
-  db.appointments.createIndex(
+  db.getCollection("appointments").createIndex(
     { "created_at": -1 },
     { name: "appointments_created_at_sort" }
   );
 } catch (e) { print(`  SKIP: appointments.created_at sort — ${e.message}`); }
 
 
+
+try {
+  db.getCollection("appointments").createIndex(
+    { "notes": "text" },
+    { name: "appointments_text" }
+  );
+} catch (e) { print(`  SKIP: appointments text — ${e.message}`); }
+
+try {
+  db.getCollection("appointments").createIndex(
+    { "patient_id": 1, "owner_id": 1, "appointment_date": 1, "reason": 1, "status": 1, "created_at": -1 },
+    { name: "appointments_esr_compound" }
+  );
+} catch (e) { print(`  SKIP: appointments compound — ${e.message}`); }
 
 print(`  appointments: indexes done`);
 

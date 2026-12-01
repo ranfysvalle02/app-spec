@@ -41,6 +41,8 @@ class TargetRegistry:
     def auto_discover(self) -> None:
         """Find targets in the ``appspec.generation.targets`` package."""
         targets_pkg = importlib.import_module("appspec.generation.targets")
+        if targets_pkg.__file__ is None:
+            return
         pkg_path = Path(targets_pkg.__file__).parent
 
         for info in pkgutil.iter_modules([str(pkg_path)]):
@@ -75,9 +77,9 @@ class TargetRegistry:
                     target_cls = ep.load()
                     if isinstance(target_cls, type) and issubclass(target_cls, BaseTarget):
                         self.register(target_cls())
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - third-party plugin isolation
                     logger.warning("Failed to load entry-point target %s: %s", ep.name, exc)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - metadata backend isolation
             logger.debug("Entry-point discovery unavailable: %s", exc)
 
 
@@ -93,7 +95,7 @@ def get_registry() -> TargetRegistry:
     return _registry
 
 
-def generate(spec: "AppSpec", target_name: str) -> dict[str, str]:
+def generate(spec: AppSpec, target_name: str) -> dict[str, str]:
     """Generate code for the given spec using the named target."""
     registry = get_registry()
     target = registry.get(target_name)

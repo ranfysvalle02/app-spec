@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from appspec.validation import ValidationIssue
 
 
-def check_entity_quality(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
+def check_entity_quality(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     from appspec.validation import ValidationIssue
 
     for i, entity in enumerate(spec.entities):
@@ -30,9 +30,9 @@ def check_entity_quality(spec: "AppSpec", issues: list["ValidationIssue"]) -> No
             ))
 
 
-def check_schema_design(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
-    from appspec.validation import ValidationIssue
+def check_schema_design(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     from appspec.models import FieldType
+    from appspec.validation import ValidationIssue
 
     _MIN_SUBSTANTIVE_FIELDS = 3
 
@@ -62,10 +62,15 @@ def check_schema_design(spec: "AppSpec", issues: list["ValidationIssue"]) -> Non
             ))
 
 
-def check_endpoint_quality(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
+def check_endpoint_quality(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     from appspec.validation import ValidationIssue
 
+    fields_by_entity: dict[str, set[str]] = {
+        e.name: {f.name for f in e.fields} for e in spec.entities
+    }
+
     seen_routes: set[str] = set()
+    seen_ops: set[tuple[str, str]] = set()
     for k, ep in enumerate(spec.endpoints):
         route_key = f"{ep.method.value} {ep.path}"
         if route_key in seen_routes:
@@ -75,8 +80,37 @@ def check_endpoint_quality(spec: "AppSpec", issues: list["ValidationIssue"]) -> 
             ))
         seen_routes.add(route_key)
 
+        # Multiple endpoints for the same (entity, operation) collapse to one
+        # generated handler — the extras are silently dropped at render time.
+        op_key = (ep.entity, ep.operation.value)
+        if op_key in seen_ops:
+            issues.append(ValidationIssue(
+                "warning", f"endpoints[{k}]",
+                f"Duplicate operation '{ep.operation.value}' for entity "
+                f"'{ep.entity}' — only the first will be generated"
+            ))
+        seen_ops.add(op_key)
+
         if ep.auth_required and not spec.auth.enabled:
             issues.append(ValidationIssue(
                 "warning", f"endpoints[{k}].auth_required",
                 f"Endpoint '{route_key}' requires auth but auth is disabled in spec"
             ))
+
+        # Filters / sort fields must name real fields on the target entity.
+        entity_fields = fields_by_entity.get(ep.entity)
+        if entity_fields is not None:
+            for fname in ep.filters:
+                if fname not in entity_fields:
+                    issues.append(ValidationIssue(
+                        "warning", f"endpoints[{k}].filters",
+                        f"Endpoint '{route_key}' filters on '{fname}' which is not "
+                        f"a field of entity '{ep.entity}'"
+                    ))
+            for fname in ep.sort_fields:
+                if fname not in entity_fields:
+                    issues.append(ValidationIssue(
+                        "warning", f"endpoints[{k}].sort_fields",
+                        f"Endpoint '{route_key}' sorts on '{fname}' which is not "
+                        f"a field of entity '{ep.entity}'"
+                    ))

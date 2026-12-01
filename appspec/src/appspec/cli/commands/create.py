@@ -7,7 +7,7 @@ from pathlib import Path
 
 import click
 
-from appspec.cli.main import main, console
+from appspec.cli.main import console, main
 
 
 @main.command("create")
@@ -25,7 +25,7 @@ def create(prompt: str, target: str, output: str | None, model: str, run: bool,
     import subprocess
 
     try:
-        from appspec.llm import create_spec, create_sample_data
+        from appspec.llm import create_sample_data, create_spec
     except ImportError:
         console.print(
             "[red]LLM support requires litellm.[/red]\n"
@@ -39,7 +39,7 @@ def create(prompt: str, target: str, output: str | None, model: str, run: bool,
     with console.status("[bold green]Generating AppSpec via LLM..."):
         try:
             spec = asyncio.run(create_spec(prompt, model=model))
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - CLI boundary for provider errors
             console.print(f"[red]LLM generation failed:[/red] {e}")
             sys.exit(1)
 
@@ -67,7 +67,7 @@ def create(prompt: str, target: str, output: str | None, model: str, run: bool,
                     spec = AppSpecModel.from_dict(data)
                     total_docs = sum(len(docs) for docs in seed_data.values())
                     console.print(f"[green]Seed data:[/green] {total_docs} documents across {len(seed_data)} collections")
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - optional seed step fallback
                 console.print(f"[yellow]Seed data generation failed ({e}), continuing without.[/yellow]")
 
     if dry_run:

@@ -3,6 +3,10 @@
   "app_name": "Veterinary Clinic",
   "slug": "vet-clinic",
   "description": "A comprehensive application for managing pet owners, their pets (patients), and all associated appointments within a veterinary clinic.",
+  "database": {
+    "engine": "mongodb",
+    "version": ""
+  },
   "auth": {
     "enabled": true,
     "strategy": "jwt",

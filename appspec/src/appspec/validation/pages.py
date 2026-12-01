@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from appspec.validation import ValidationIssue
 
 
-def check_pages(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
+def check_pages(spec: AppSpec, issues: list[ValidationIssue]) -> None:
     from appspec.validation import ValidationIssue
 
     pages = spec.ui.pages
@@ -123,6 +123,34 @@ def check_pages(spec: "AppSpec", issues: list["ValidationIssue"]) -> None:
                     sec_path, "config.default_sort", section.id, issues,
                 )
 
+            # Card grid config field checks
+            if sec_type == "card_grid":
+                for key in ("title_field", "subtitle_field", "image_field", "badge_field"):
+                    _check_field_ref(
+                        cfg.get(key), entity_fields, ds,
+                        sec_path, f"config.{key}", section.id, issues,
+                    )
+
+            # Detail config field checks
+            if sec_type == "detail":
+                _check_field_ref(
+                    cfg.get("title_field"), entity_fields, ds,
+                    sec_path, "config.title_field", section.id, issues,
+                )
+                for col in cfg.get("fields", []):
+                    _check_field_ref(
+                        col, entity_fields, ds,
+                        sec_path, f"config.fields['{col}']", section.id, issues,
+                    )
+
+            # Form config field checks (optional explicit field allow-list)
+            if sec_type == "form":
+                for col in cfg.get("fields", []):
+                    _check_field_ref(
+                        col, entity_fields, ds,
+                        sec_path, f"config.fields['{col}']", section.id, issues,
+                    )
+
             # KPI metric data_source checks
             if sec_type == "kpi_row":
                 for k, metric in enumerate(cfg.get("metrics", [])):
@@ -144,7 +172,7 @@ def _check_field_ref(
     sec_path: str,
     config_key: str,
     section_id: str,
-    issues: list["ValidationIssue"],
+    issues: list[ValidationIssue],
 ) -> None:
     """Emit a warning if a config field reference points to a nonexistent field."""
     from appspec.validation import ValidationIssue

@@ -40,13 +40,13 @@ const {{ entity.name }}Schema = new Schema<I{{ entity.name }}>(
   {
 {% for field in entity.fields if field.name not in managed_fields %}
 {% if field.type.value == "string" or field.type.value == "text" or field.type.value == "email" %}
-    {{ field.name }}: { type: String{% if field.required %}, required: true{% endif %}{% if field.is_unique %}, unique: true{% endif %} },
+    {{ field.name }}: { type: String{% if field.required %}, required: true{% endif %}{% if field.is_unique %}, unique: true{% endif %}{% if field.max_length %}, maxlength: {{ field.max_length }}{% endif %}{% if field.pattern %}, match: new RegExp({{ field.pattern | tojson }}){% endif %}{% if field.default is not none %}, default: {{ field.default | tojson }}{% endif %} },
 {% elif field.type.value == "enum" %}
-    {{ field.name }}: { type: String{% if field.required %}, required: true{% endif %}, enum: [{{ field.enum_values | map("tojson") | join(", ") }}] },
+    {{ field.name }}: { type: String{% if field.required %}, required: true{% endif %}, enum: [{{ field.enum_values | map("tojson") | join(", ") }}]{% if field.default is not none %}, default: {{ field.default | tojson }}{% endif %} },
 {% elif field.type.value == "integer" or field.type.value == "float" %}
-    {{ field.name }}: { type: Number{% if field.required %}, required: true{% endif %}{% if field.min_value is not none %}, min: {{ field.min_value }}{% endif %}{% if field.max_value is not none %}, max: {{ field.max_value }}{% endif %} },
+    {{ field.name }}: { type: Number{% if field.required %}, required: true{% endif %}{% if field.min_value is not none %}, min: {{ field.min_value }}{% endif %}{% if field.max_value is not none %}, max: {{ field.max_value }}{% endif %}{% if field.default is not none %}, default: {{ field.default }}{% endif %} },
 {% elif field.type.value == "boolean" %}
-    {{ field.name }}: { type: Boolean{% if field.required %}, required: true{% endif %} },
+    {{ field.name }}: { type: Boolean{% if field.required %}, required: true{% endif %}{% if field.default is not none %}, default: {{ field.default | tojson }}{% endif %} },
 {% elif field.type.value == "datetime" %}
     {{ field.name }}: { type: Date{% if field.required %}, required: true{% endif %} },
 {% elif field.type.value == "reference" %}

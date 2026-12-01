@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from appspec.models import AppSpec
 
 
-def render(spec: "AppSpec") -> str:
+def render(spec: AppSpec) -> str:
     env = _get_jinja_env()
     template = env.get_template("features.md.jinja")
     return template.render(spec=spec)

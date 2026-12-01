@@ -14,7 +14,6 @@ import pytest
 from appspec.models import AppSpec
 from appspec.validation import validate
 
-
 MOCK_SCHEMA_RESPONSE = json.dumps({
     "schema_version": "1.0",
     "app_name": "Vet Clinic",
@@ -190,7 +189,7 @@ class TestCreateSampleData:
 
     @pytest.mark.asyncio
     async def test_create_sample_data_success(self):
-        from appspec.llm.pipeline import create_spec, create_sample_data
+        from appspec.llm.pipeline import create_sample_data, create_spec
 
         schema_mock = AsyncMock(return_value=_mock_response(MOCK_SCHEMA_RESPONSE))
         seed_mock = AsyncMock(return_value=_mock_response(MOCK_SEED_RESPONSE))
@@ -213,7 +212,7 @@ class TestCreateSampleData:
 
     @pytest.mark.asyncio
     async def test_create_sample_data_fallback_when_keys_invalid(self):
-        from appspec.llm.pipeline import create_spec, create_sample_data
+        from appspec.llm.pipeline import create_sample_data, create_spec
 
         schema_mock = AsyncMock(return_value=_mock_response(MOCK_SCHEMA_RESPONSE))
         bad_seed_mock = AsyncMock(return_value=_mock_response(json.dumps({"wrong_key": [{"x": 1}]})))
@@ -230,7 +229,11 @@ class TestCreateSampleData:
         assert "patients" in data
         assert len(data["owners"]) == 10
         assert len(data["patients"]) == 10
-        assert "owner_id" not in data["patients"][0]
+        # Required references are backfilled round-robin so generated apps
+        # don't violate NOT NULL foreign-key constraints on seed.
+        assert "owner_id" in data["patients"][0]
+        owner_ids = {o.get("id") or o.get("_id") for o in data["owners"]}
+        assert data["patients"][0]["owner_id"] in owner_ids
         assert "name" in data["owners"][0]
 
 
@@ -239,9 +242,9 @@ class TestEndToEnd:
 
     @pytest.mark.asyncio
     async def test_full_pipeline(self, tmp_path):
-        from appspec.llm.pipeline import create_spec, create_sample_data
-        from appspec.generation.registry import generate
         from appspec.compiler import compile_to_folder
+        from appspec.generation.registry import generate
+        from appspec.llm.pipeline import create_sample_data, create_spec
 
         schema_mock = AsyncMock(return_value=_mock_response(MOCK_SCHEMA_RESPONSE))
         seed_mock = AsyncMock(return_value=_mock_response(MOCK_SEED_RESPONSE))

@@ -45,7 +45,7 @@ def extract_usage(response: Any) -> dict[str, Any]:
         cost = getattr(response, "_hidden_params", {}).get("response_cost")
         if cost:
             info["cost"] = float(cost)
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
         pass
     return info
 
@@ -71,7 +71,7 @@ def log_usage(response: Any, label: str) -> dict[str, Any]:
             )
         if info["cost"]:
             logger.info("%s cost: $%.4f", label, info["cost"])
-    except Exception:
+    except (KeyError, TypeError, ValueError):
         pass
     acc = _usage_acc.get()
     if acc is not None:

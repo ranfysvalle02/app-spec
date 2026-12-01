@@ -1,5 +1,7 @@
 """Tests for the deterministic code generation engine."""
 
+import pytest
+
 from appspec.generation.registry import TargetRegistry, generate, get_registry
 from appspec.models import (
     AppSpec,
@@ -52,11 +54,8 @@ class TestTargetRegistry:
 
     def test_get_unknown_target_raises(self):
         registry = TargetRegistry()
-        try:
+        with pytest.raises(KeyError):
             registry.get("nonexistent")
-            assert False, "Should have raised"
-        except KeyError:
-            pass
 
 
 class TestPythonFastAPITarget:

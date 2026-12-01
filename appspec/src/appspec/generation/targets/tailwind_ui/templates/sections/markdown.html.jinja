@@ -3,5 +3,7 @@
 {% if current_section.title %}
   <h3>{{ current_section.title }}</h3>
 {% endif %}
-  <div id="md-{{ current_section.id }}">{{ current_section.config.get('content', '') }}</div>
+  {# Content is rendered client-side by initMarkdown() from the page config
+     through an XSS-safe markdown subset renderer. #}
+  <div id="md-{{ current_section.id }}"></div>
 </div>

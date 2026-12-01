@@ -3,12 +3,12 @@
 from appspec.models import (
     AppSpec,
     AuthSpec,
+    CrudOperation,
     DataField,
     Endpoint,
     EntitySpec,
     FieldType,
     HttpMethod,
-    CrudOperation,
     PageLayout,
     PageSection,
     PageSpec,
