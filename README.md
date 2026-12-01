@@ -233,7 +233,7 @@ app-spec/
     │   ├── cli/                 # Click CLI (thin command handlers)
     │   ├── compiler.py          # Spec folder serialization
     │   └── scaffold.py          # Project scaffolding
-    └── tests/                   # 274 tests (unit / integration / contract)
+    └── tests/                   # 278 tests (unit / integration / contract)
 ```
 
 See [docs/architecture.md](docs/architecture.md) for detailed module boundaries and design rules.

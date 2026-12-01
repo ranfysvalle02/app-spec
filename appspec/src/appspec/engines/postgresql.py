@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from appspec.engines.base import DatabaseAdapter
@@ -73,8 +74,8 @@ class PostgreSQLAdapter(DatabaseAdapter):
         if field.type == FieldType.STRING and field.max_length:
             return f"String({field.max_length})"
         if field.type == FieldType.ENUM and field.enum_values:
-            vals = ", ".join(f'"{v}"' for v in field.enum_values)
-            return f'Enum({vals}, name="{field.name}_enum")'
+            vals = ", ".join(json.dumps(v) for v in field.enum_values)
+            return f'Enum({vals}, name="{field.name}_enum", native_enum=False)'
         return _PG_SQLA_MAP.get(field.type, "Text")
 
     def field_to_python_type(self, field: DataField) -> str:

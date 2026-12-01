@@ -37,7 +37,7 @@ class TestDeepMerge:
 
 
 class TestChangeApplyCLI:
-    def test_apply_valid_delta(self, tmp_path: Path):
+    def test_apply_valid_delta(self, tmp_path: Path, monkeypatch):
         runner = CliRunner()
         runner.invoke(main, ["init", "--name", "Apply Test", "--dir", str(tmp_path)])
 
@@ -46,17 +46,17 @@ class TestChangeApplyCLI:
         delta = {"description": "Updated description"}
         (changes_dir / "spec-delta.json").write_text(json.dumps(delta))
 
-        with runner.isolated_filesystem(temp_dir=tmp_path):
-            result = runner.invoke(main, ["change", "apply", "test-change", "-y"])
-            assert result.exit_code == 0
-            assert "Applied" in result.output
+        monkeypatch.chdir(tmp_path)
+        result = runner.invoke(main, ["change", "apply", "test-change", "-y"])
+        assert result.exit_code == 0
+        assert "Applied" in result.output
 
         spec_data = json.loads(
             (tmp_path / "appspec" / "appspec.json").read_text()
         )
         assert spec_data["description"] == "Updated description"
 
-    def test_apply_empty_delta(self, tmp_path: Path):
+    def test_apply_empty_delta(self, tmp_path: Path, monkeypatch):
         runner = CliRunner()
         runner.invoke(main, ["init", "--name", "Empty Delta", "--dir", str(tmp_path)])
 
@@ -64,15 +64,15 @@ class TestChangeApplyCLI:
         changes_dir.mkdir(parents=True)
         (changes_dir / "spec-delta.json").write_text("{}")
 
-        with runner.isolated_filesystem(temp_dir=tmp_path):
-            result = runner.invoke(main, ["change", "apply", "empty", "-y"])
-            assert result.exit_code == 0
-            assert "empty" in result.output.lower()
+        monkeypatch.chdir(tmp_path)
+        result = runner.invoke(main, ["change", "apply", "empty", "-y"])
+        assert result.exit_code == 0
+        assert "empty" in result.output.lower()
 
-    def test_apply_missing_change(self, tmp_path: Path):
+    def test_apply_missing_change(self, tmp_path: Path, monkeypatch):
         runner = CliRunner()
         runner.invoke(main, ["init", "--name", "Missing", "--dir", str(tmp_path)])
 
-        with runner.isolated_filesystem(temp_dir=tmp_path):
-            result = runner.invoke(main, ["change", "apply", "nonexistent", "-y"])
-            assert result.exit_code == 1
+        monkeypatch.chdir(tmp_path)
+        result = runner.invoke(main, ["change", "apply", "nonexistent", "-y"])
+        assert result.exit_code == 1

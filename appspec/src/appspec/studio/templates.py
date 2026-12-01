@@ -590,8 +590,14 @@ tailwind.config = {
       <!-- JSON document — the star -->
       <div class="flex-1 overflow-auto flex flex-col">
         <div class="sticky top-0 bg-surface-100/90 backdrop-blur-sm text-zinc-500 text-[10px] px-4 py-2 font-mono flex items-center justify-between z-10 shrink-0 border-b border-white/[0.04]">
-          <span class="text-zinc-400">appspec.json</span>
-          <span class="text-zinc-600 tabular-nums" id="spec-json-lines"></span>
+          <div class="flex items-center gap-1.5">
+            <button id="spec-tab-appspec" onclick="switchSpecDoc('appspec')" class="px-2 py-0.5 rounded bg-accent/20 text-accent-bright font-semibold transition-colors">appspec.json</button>
+            <button id="spec-tab-openapi" onclick="switchSpecDoc('openapi')" class="px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 transition-colors">openapi.json</button>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-zinc-600 tabular-nums" id="spec-json-lines"></span>
+            <button id="spec-copy-btn" onclick="copySpecDoc()" class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-200 transition-colors">Copy</button>
+          </div>
         </div>
         <div id="spec-json" class="flex-1 overflow-auto"></div>
       </div>
@@ -879,11 +885,63 @@ function showFile(name, btnEl) {
 /* ── AppSpec Viewer Modal ──────────────────────────────────────────── */
 
 let _specData = null;
+let _activeSpecDoc = 'appspec';
+
+function _renderSpecDocContent(mode) {
+  _activeSpecDoc = mode;
+  const tabApp = document.getElementById('spec-tab-appspec');
+  const tabOas = document.getElementById('spec-tab-openapi');
+  const activeCls = 'px-2 py-0.5 rounded bg-accent/20 text-accent-bright font-semibold transition-colors';
+  const idleCls = 'px-2 py-0.5 rounded text-zinc-500 hover:text-zinc-300 transition-colors';
+  if (tabApp) tabApp.className = mode === 'appspec' ? activeCls : idleCls;
+  if (tabOas) tabOas.className = mode === 'openapi' ? activeCls : idleCls;
+
+  let raw = '';
+  if (mode === 'openapi' && currentFiles && currentFiles['openapi.json']) {
+    raw = currentFiles['openapi.json'].trimEnd();
+  } else if (_specData) {
+    raw = JSON.stringify(_specData, null, 2);
+  }
+  if (!raw) return;
+  const escaped = raw.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const lineCount = raw.split('\n').length;
+  const container = document.getElementById('spec-json');
+  if (container) {
+    container.innerHTML = `<pre class="!bg-surface"><code class="language-json">${escaped}</code></pre>`;
+    Prism.highlightAllUnder(container);
+  }
+  const linesEl = document.getElementById('spec-json-lines');
+  if (linesEl) linesEl.textContent = `${lineCount} lines`;
+}
+
+function switchSpecDoc(mode) {
+  _renderSpecDocContent(mode);
+}
+
+function copySpecDoc() {
+  let raw = '';
+  if (_activeSpecDoc === 'openapi' && currentFiles && currentFiles['openapi.json']) {
+    raw = currentFiles['openapi.json'];
+  } else if (_specData) {
+    raw = JSON.stringify(_specData, null, 2);
+  }
+  if (!raw || !navigator.clipboard) return;
+  navigator.clipboard.writeText(raw).then(() => {
+    const btn = document.getElementById('spec-copy-btn');
+    if (!btn) return;
+    const prev = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = prev; }, 1400);
+  });
+}
 
 function openSpecModal() {
   document.getElementById('spec-modal').classList.remove('hidden');
   document.body.classList.add('modal-open');
-  if (_specData) renderSpecSidebar(_specData);
+  if (_specData) {
+    _renderSpecDocContent(_activeSpecDoc);
+    renderSpecSidebar(_specData);
+  }
 }
 
 function closeSpecModal() {
@@ -1121,13 +1179,8 @@ function startGeneration() {
     }
     if (d.spec_json) {
       _specData = JSON.parse(d.spec_json);
-      const pretty = JSON.stringify(_specData, null, 2);
-      const escaped = pretty.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      const lineCount = pretty.split('\n').length;
-      document.getElementById('spec-json').innerHTML = `<pre class="!bg-surface"><code class="language-json">${escaped}</code></pre>`;
-      Prism.highlightAllUnder(document.getElementById('spec-json'));
-      const linesEl = document.getElementById('spec-json-lines');
-      if (linesEl) linesEl.textContent = `${lineCount} lines`;
+      _activeSpecDoc = 'appspec';
+      _renderSpecDocContent('appspec');
       document.getElementById('spec-modal-subtitle').textContent =
         `${_specData.app_name || 'App'} — ${(_specData.entities || []).length} entities, ${(_specData.endpoints || []).length} endpoints`;
       renderSpecSidebar(_specData);
@@ -1214,6 +1267,10 @@ function toggleHelpPanel() {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    const specModal = document.getElementById('spec-modal');
+    if (specModal && !specModal.classList.contains('hidden')) { closeSpecModal(); return; }
+    const fileModal = document.getElementById('file-modal');
+    if (fileModal && !fileModal.classList.contains('hidden')) { closeFileModal(); return; }
     const panel = document.getElementById('help-panel');
     if (panel && panel.classList.contains('visible')) toggleHelpPanel();
   }

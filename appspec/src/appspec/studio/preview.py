@@ -2,9 +2,61 @@
 
 from __future__ import annotations
 
+import html as html_mod
 import json
 
+from appspec.generation.openapi import build_openapi_spec
 from appspec.studio.insights import build_mongodb_panel
+
+
+def _build_openapi_panel(spec) -> str:
+    """Build an interactive Swagger UI panel backed by the inline OpenAPI 3.1 spec."""
+    openapi_doc = build_openapi_spec(spec)
+    # Use relative server URL so Swagger UI "Try it out" hits the preview fetch shim.
+    openapi_doc["servers"] = [{"url": "", "description": "Live in-browser preview API"}]
+    openapi_json = json.dumps(openapi_doc, default=str)
+
+    return """
+<style>
+#api-view{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;
+  background:#fafafa;overflow-y:auto;z-index:9990;}
+#api-view.active{display:block;}
+#api-view .swagger-ui .topbar{display:none;}
+</style>
+<div id="api-view">
+  <div id="appspec-swagger-ui" style="max-width:1080px;margin:0 auto;padding:16px 24px 48px;"></div>
+</div>
+<script>
+window.__APPSPEC_OPENAPI__ = __OPENAPI_SPEC__;
+window.__ensureSwaggerLoaded = function() {
+  if (window.__swaggerMounted) return;
+  window.__swaggerMounted = true;
+  if (!document.getElementById('appspec-swagger-css')) {
+    const link = document.createElement('link');
+    link.id = 'appspec-swagger-css';
+    link.rel = 'stylesheet';
+    link.href = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css';
+    document.head.appendChild(link);
+  }
+  const mount = () => {
+    if (window.SwaggerUIBundle) {
+      window.SwaggerUIBundle({
+        spec: window.__APPSPEC_OPENAPI__,
+        dom_id: '#appspec-swagger-ui',
+        deepLinking: false,
+      });
+    }
+  };
+  if (window.SwaggerUIBundle) {
+    mount();
+  } else {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js';
+    s.onload = mount;
+    document.body.appendChild(s);
+  }
+};
+</script>""".replace("__OPENAPI_SPEC__", openapi_json)
 
 
 def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str:
@@ -16,7 +68,7 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
         )
 
     sample_data = spec.to_dict().get("sample_data", {})
-    app_name = getattr(spec, "app_name", "App")
+    app_name = html_mod.escape(str(getattr(spec, "app_name", "App")))
 
     shim_js = """<script>
 (function(){
@@ -42,7 +94,10 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
   const entityByCollection = new Map();
   const entityByName = new Map();
   for (const ent of (_S.entities || [])) {
-    if (ent.collection) entityByCollection.set(ent.collection, ent);
+    if (ent.collection) {
+      entityByCollection.set(ent.collection, ent);
+      if (!db[ent.collection]) db[ent.collection] = [];
+    }
     if (ent.name) entityByName.set(String(ent.name).toLowerCase(), ent);
   }
 
@@ -60,8 +115,6 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
   }
 
   // Backfill and fix reference IDs so edit/delete and relation UX works in preview.
-  // Seed data may contain stale placeholder refs (e.g. "ref_0") that don't match
-  // the preview IDs we just assigned above. Fix them by round-robin assignment.
   for (const [coll, rows] of Object.entries(db)) {
     const ent = entityByCollection.get(coll) || entityByName.get(String(coll).toLowerCase());
     if (!ent || !Array.isArray(ent.fields)) continue;
@@ -91,9 +144,35 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
     });
   }
 
+  function applyQuery(rows, params) {
+    let out = rows.slice();
+    const reserved = new Set(['skip', 'limit', 'sort_by', 'sort_dir', 'q']);
+    for (const [k, v] of params.entries()) {
+      if (reserved.has(k) || v === '') continue;
+      out = out.filter(r => String(r[k]) === v);
+    }
+    const q = (params.get('q') || '').trim().toLowerCase();
+    if (q) {
+      out = out.filter(r => Object.values(r).some(val =>
+        typeof val === 'string' && val.toLowerCase().includes(q)
+      ));
+    }
+    const sortBy = params.get('sort_by');
+    if (sortBy) {
+      const dir = params.get('sort_dir') === 'asc' ? 1 : -1;
+      out.sort((a, b) => (a[sortBy] > b[sortBy] ? dir : a[sortBy] < b[sortBy] ? -dir : 0));
+    }
+    const skip = Math.max(0, parseInt(params.get('skip') || '0', 10) || 0);
+    const limit = Math.min(200, Math.max(1, parseInt(params.get('limit') || '50', 10) || 50));
+    return out.slice(skip, skip + limit);
+  }
+
   const _origFetch = window.fetch;
   window.fetch = async function(url, opts) {
     const u = new URL(url, location.origin);
+    if (u.pathname === '/health') {
+      return jsonResp({ status: 'healthy', app: _S.slug || 'preview', database: 'connected' });
+    }
     const p = u.pathname.replace(/^\\/api/, '');
     const method = (opts && opts.method || 'GET').toUpperCase();
 
@@ -101,27 +180,35 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
       const fakeJwt = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.' +
         btoa(JSON.stringify({sub:'preview_user',role:'admin',exp:9999999999}))
           .replace(/=/g,'') + '.preview';
-      return jsonResp({ access_token: fakeJwt });
+      return jsonResp({ access_token: fakeJwt, token_type: 'bearer' });
+    }
+    if (p === '/auth/me') {
+      return jsonResp({ _id: 'preview_user_1', id: 'preview_user_1', username: 'preview_user', role: 'admin' });
     }
 
     const parts = p.replace(/^\\//, '').split('/');
     const coll = parts[0];
     const docId = parts[1];
 
-    if (!coll || !db.hasOwnProperty(coll)) {
+    if (!coll || !Object.prototype.hasOwnProperty.call(db, coll)) {
       return _origFetch.call(window, url, opts);
     }
 
-    if (method === 'GET' && !docId) return jsonResp(db[coll]);
+    if (method === 'GET' && !docId) return jsonResp(applyQuery(db[coll], u.searchParams));
+    if (method === 'GET' && docId === 'search') return jsonResp(applyQuery(db[coll], u.searchParams));
+    if (method === 'GET' && docId === 'aggregate') return jsonResp({ collection: coll, count: db[coll].length });
     if (method === 'GET' && docId) {
       const item = db[coll].find(d => (d._id || d.id) === docId);
-      return item ? jsonResp(item) : jsonResp({detail:'Not found'}, 404);
+      return item ? jsonResp(item) : jsonResp({ error: 'Not found', detail: 'Not found' }, 404);
     }
     if (method === 'POST') {
       let body = {};
       if (opts && opts.body) { try { if (typeof opts.body === 'string') body = JSON.parse(opts.body); } catch(_e) {} }
+      const now = new Date().toISOString();
       body._id = 'preview_' + Math.random().toString(36).slice(2, 10);
       body.id = body._id;
+      body.created_at = now;
+      body.updated_at = now;
       db[coll].push(body);
       return jsonResp(body, 201);
     }
@@ -129,12 +216,17 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
       let body = {};
       if (opts && opts.body) { try { if (typeof opts.body === 'string') body = JSON.parse(opts.body); } catch(_e) {} }
       const idx = db[coll].findIndex(d => (d._id || d.id) === docId);
-      if (idx >= 0) { Object.assign(db[coll][idx], body); return jsonResp(db[coll][idx]); }
-      return jsonResp({detail:'Not found'}, 404);
+      if (idx >= 0) {
+        Object.assign(db[coll][idx], body, { updated_at: new Date().toISOString() });
+        return jsonResp(db[coll][idx]);
+      }
+      return jsonResp({ error: 'Not found', detail: 'Not found' }, 404);
     }
     if (method === 'DELETE') {
+      const before = db[coll].length;
       db[coll] = db[coll].filter(d => (d._id || d.id) !== docId);
-      return new Response(null, { status: 204 });
+      if (db[coll].length === before) return jsonResp({ error: 'Not found' }, 404);
+      return jsonResp({ ok: true }, 200);
     }
     return _origFetch.call(window, url, opts);
   };
@@ -214,56 +306,63 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
 })();
 </script>""".replace("__PREVIEW_SPEC__", json.dumps(spec.to_dict(), default=str)).replace("__PREVIEW_DATA__", json.dumps(sample_data, default=str))
 
-    is_mongo = False
+    eng_value = ""
     if hasattr(spec, "database") and hasattr(spec.database, "engine"):
-        eng = spec.database.engine.value if hasattr(spec.database.engine, "value") else str(spec.database.engine)
-        is_mongo = eng == "mongodb"
+        eng_value = spec.database.engine.value if hasattr(spec.database.engine, "value") else str(spec.database.engine)
+    is_mongo = eng_value == "mongodb"
 
     tab_style = ("background:rgba(255,255,255,0.2);color:#fff;font-size:10px;font-weight:600;"
                  "padding:3px 12px;border-radius:5px;border:none;cursor:pointer;transition:all .2s;"
                  "font-family:system-ui,sans-serif;letter-spacing:0.02em;")
     tab_active_app = "background:rgba(255,255,255,0.95);color:#4f46e5;"
 
-    tabs_html = ""
+    mdb_btn = ""
     if is_mongo:
-        tabs_html = f"""
-        <div style="display:flex;align-items:center;gap:4px;margin-left:12px;background:rgba(255,255,255,0.1);padding:2px;border-radius:7px;">
-          <button id="tab-app" onclick="switchPreviewTab('app')" style="{tab_style}{tab_active_app}">App</button>
+        mdb_btn = f"""
           <button id="tab-mdb" onclick="switchPreviewTab('mdb')" style="{tab_style}">
             <span style="display:inline-flex;align-items:center;gap:4px;">
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="M13.74 4.17c-.58-1.37-1.19-1.88-1.42-2.17-.18.27-.7.73-1.25 1.93C9.5 8.07 6 10.27 6 14.52 6 18.07 8.69 21 12 21s6-2.93 6-6.48c0-4.29-2.95-7.57-4.26-10.35Z" fill="currentColor"/></svg>
               MongoDB
             </span>
-          </button>
+          </button>"""
+
+    tabs_html = f"""
+        <div style="display:flex;align-items:center;gap:4px;margin-left:12px;background:rgba(255,255,255,0.1);padding:2px;border-radius:7px;">
+          <button id="tab-app" onclick="switchPreviewTab('app')" style="{tab_style}{tab_active_app}">App</button>
+          <button id="tab-api" onclick="switchPreviewTab('api')" style="{tab_style}">API Docs</button>{mdb_btn}
         </div>"""
 
     toggle_js = """
     <script>
     function switchPreviewTab(tab) {
       const mdbView = document.getElementById('mdb-view');
+      const apiView = document.getElementById('api-view');
       const tabApp = document.getElementById('tab-app');
+      const tabApi = document.getElementById('tab-api');
       const tabMdb = document.getElementById('tab-mdb');
-      if (!mdbView || !tabApp || !tabMdb) return;
-      if (tab === 'mdb') {
+      const inactiveBg = 'rgba(255,255,255,0.2)';
+
+      if (mdbView) mdbView.classList.remove('active');
+      if (apiView) apiView.classList.remove('active');
+      if (tabApp) { tabApp.style.background = inactiveBg; tabApp.style.color = '#fff'; }
+      if (tabApi) { tabApi.style.background = inactiveBg; tabApi.style.color = '#fff'; }
+      if (tabMdb) { tabMdb.style.background = inactiveBg; tabMdb.style.color = '#fff'; }
+
+      if (tab === 'mdb' && mdbView && tabMdb) {
         mdbView.classList.add('active');
         tabMdb.style.background = '#00ED64';
         tabMdb.style.color = '#00422B';
-        tabApp.style.background = 'rgba(255,255,255,0.2)';
-        tabApp.style.color = '#fff';
-      } else {
-        mdbView.classList.remove('active');
+      } else if (tab === 'api' && apiView && tabApi) {
+        apiView.classList.add('active');
+        tabApi.style.background = 'rgba(255,255,255,0.95)';
+        tabApi.style.color = '#4f46e5';
+        if (window.__ensureSwaggerLoaded) window.__ensureSwaggerLoaded();
+      } else if (tabApp) {
         tabApp.style.background = 'rgba(255,255,255,0.95)';
         tabApp.style.color = '#4f46e5';
-        tabMdb.style.background = 'rgba(255,255,255,0.2)';
-        tabMdb.style.color = '#fff';
       }
     }
-    </script>""" if is_mongo else ""
-
-    # Stack badge — show chosen language + database clearly
-    eng_value = ""
-    if hasattr(spec, "database") and hasattr(spec.database, "engine"):
-        eng_value = spec.database.engine.value if hasattr(spec.database.engine, "value") else str(spec.database.engine)
+    </script>"""
 
     _STACK_LABELS = {
         "python-fastapi":      ("Python + FastAPI", "#3B82F6", "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg"),
@@ -311,10 +410,11 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
     {toggle_js}
     <style>body {{ padding-top: 44px !important; }}</style>"""
 
+    openapi_panel = _build_openapi_panel(spec)
     mongodb_panel = build_mongodb_panel(spec)
 
     html = html.replace("</head>", shim_js + "\n</head>", 1)
     body_open = html.find("<body")
     insert_at = html.find(">", body_open) + 1
-    html = html[:insert_at] + banner + mongodb_panel + html[insert_at:]
+    html = html[:insert_at] + banner + openapi_panel + mongodb_panel + html[insert_at:]
     return html

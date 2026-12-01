@@ -72,6 +72,11 @@ def check_endpoint_quality(spec: AppSpec, issues: list[ValidationIssue]) -> None
     seen_routes: set[str] = set()
     seen_ops: set[tuple[str, str]] = set()
     for k, ep in enumerate(spec.endpoints):
+        if not ep.path.startswith("/"):
+            issues.append(ValidationIssue(
+                "error", f"endpoints[{k}].path",
+                f"Endpoint path '{ep.path}' must start with '/'"
+            ))
         route_key = f"{ep.method.value} {ep.path}"
         if route_key in seen_routes:
             issues.append(ValidationIssue(

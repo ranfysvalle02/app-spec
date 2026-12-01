@@ -179,3 +179,21 @@ def test_openapi_target_is_deterministic_valid_json():
     assert files1["openapi.json"] == render_openapi_json(spec)
     parsed = json.loads(files1["openapi.json"])
     assert parsed["openapi"] == "3.1.0"
+
+
+def test_preview_page_embeds_openapi_docs_tab_and_escapes_title():
+    from appspec.studio.preview import build_preview_page
+
+    spec = _spec(engine=DatabaseEngine.POSTGRESQL)
+    spec.app_name = 'Clinic <"Beta">'
+    html = build_preview_page(
+        "<html><head></head><body><h1>App</h1></body></html>",
+        "sess123",
+        spec,
+        stack="python-fastapi",
+    )
+    assert "tab-api" in html
+    assert "API Docs" in html
+    assert "window.__APPSPEC_OPENAPI__" in html
+    assert "Clinic &lt;&quot;Beta&quot;&gt;" in html
+    assert 'Clinic <"Beta">' not in html.split("appspec-preview-banner")[1].split("</div>")[0]

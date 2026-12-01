@@ -114,6 +114,7 @@ def build_mongodb_panel(spec) -> str:
   const I = __MDB_INSIGHTS__;
   const colls = I.collections || [];
   const totalFields = colls.reduce((a,c)=>a+c.field_count,0);
+  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
   // Stats
   const statsEl = document.getElementById('mdb-stats');
@@ -138,9 +139,9 @@ def build_mongodb_panel(spec) -> str:
       const embedBadges = c.embeds.map(e=>`<span class="mdb-badge mdb-badge-embed">&laquo; ${e.name} (${e.field_count}f)</span>`).join('');
       const tsBadge = c.is_time_series ? '<span class="mdb-badge mdb-badge-ts">time-series</span>' : '';
       h += `<div class="mdb-card">
-        <div class="mdb-coll-name">${c.name}</div>
-        <div class="mdb-coll-sub">${c.collection} &middot; ${c.field_count} fields</div>
-        ${c.description ? '<div style="font-size:10px;color:#71717a;margin-top:4px;">'+c.description+'</div>' : ''}
+        <div class="mdb-coll-name">${esc(c.name)}</div>
+        <div class="mdb-coll-sub">${esc(c.collection)} &middot; ${c.field_count} fields</div>
+        ${c.description ? '<div style="font-size:10px;color:#71717a;margin-top:4px;">'+esc(c.description)+'</div>' : ''}
         <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:2px;">${typeBadges}${refBadges}${embedBadges}${tsBadge}</div>
       </div>`;
     }
@@ -211,9 +212,9 @@ def build_mongodb_panel(spec) -> str:
       h += '</div>';
       for (const r of c.validation_rules) {
         let extra = '';
-        if (r.enum) extra += ' enum:['+r.enum.join(',')+']';
+        if (r.enum) extra += ' enum:['+r.enum.map(esc).join(',')+']';
         if (r.maxLength) extra += ' max:'+r.maxLength;
-        if (r.pattern) extra += ' /'+r.pattern+'/';
+        if (r.pattern) extra += ' /'+esc(r.pattern)+'/';
         if (r.minimum!=null) extra += ' &ge;'+r.minimum;
         if (r.maximum!=null) extra += ' &le;'+r.maximum;
         const req = c.required_fields.includes(r.field);

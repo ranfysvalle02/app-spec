@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   pull_request:
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -36,7 +39,7 @@ jobs:
           pip install PyJWT bcrypt python-multipart "sqlalchemy[asyncio]" asyncpg
 
       - name: Lint (ruff)
-        run: ruff check src tests
+        run: ruff check src tests ../demo.py
 
       - name: Type-check (mypy)
         run: mypy src
@@ -62,7 +65,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Cache npm downloads
         uses: actions/cache@v4

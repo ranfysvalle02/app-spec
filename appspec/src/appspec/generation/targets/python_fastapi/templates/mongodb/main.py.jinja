@@ -37,8 +37,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="{{ spec.app_name }}",
-    description="{{ spec.description }}",
+    title={{ spec.app_name | tojson }},
+    description={{ spec.description | tojson }},
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -60,7 +60,7 @@ app.include_router(auth_router, prefix="/api")
 @app.get("/")
 async def root():
     return {
-        "app": "{{ spec.app_name }}",
+        "app": {{ spec.app_name | tojson }},
         "slug": "{{ spec.slug }}",
         "docs": "/docs",
         "health": "/health",

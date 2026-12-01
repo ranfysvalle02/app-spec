@@ -173,7 +173,9 @@ def _has_mods(*names: str) -> bool:
 
 _RUFF = _ruff_cmd()
 _HAS_FASTAPI_BASE = _has_mods("fastapi", "httpx", "dotenv")
-_HAS_AUTH_DEPS = _has_mods("jwt", "bcrypt", "multipart")
+_HAS_AUTH_DEPS = _has_mods("jwt", "bcrypt") and (
+    _has_mods("python_multipart") or _has_mods("multipart")
+)
 _HAS_MONGO_DEPS = _has_mods("pymongo", "bson")
 _HAS_SQL_DEPS = _has_mods("sqlalchemy", "asyncpg", "greenlet")
 
@@ -262,6 +264,27 @@ def test_generated_json_artifacts_valid(name):
     if spec.database.engine == DatabaseEngine.MONGODB:
         mongo = generate(spec, "mongodb-artifacts")
         json.loads(mongo["validation.json"])
+
+
+@pytest.mark.parametrize("engine", [DatabaseEngine.MONGODB, DatabaseEngine.POSTGRESQL])
+def test_generated_special_chars_and_enum_literals(engine):
+    spec = _build_spec(engine, auth=False, ops=_ALL_OPS, rich=True)
+    spec.app_name = 'Quote "App" & Co'
+    spec.description = 'Line 1 "quoted"\nLine 2'
+    spec.entities[1].fields[0].description = 'Field with "quotes" and\nnewline'
+
+    py_files = compose_full_project(spec, "python-fastapi")
+    for path, content in py_files.items():
+        if path.endswith(".py"):
+            ast.parse(content)
+        elif path.endswith(".json"):
+            json.loads(content)
+
+    assert 'Literal["active", "closed"]' in py_files["models.py"]
+
+    ts_files = compose_full_project(spec, "typescript-express")
+    pkg = json.loads(ts_files["package.json"])
+    assert pkg["description"] == 'Line 1 "quoted"\nLine 2'
 
 
 # ── TypeScript (opt-in / CI) ────────────────────────────────────────────────────

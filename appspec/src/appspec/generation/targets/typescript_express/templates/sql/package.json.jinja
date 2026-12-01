@@ -1,7 +1,7 @@
 {
   "name": "{{ spec.slug }}",
   "version": "0.1.0",
-  "description": "{{ spec.description }}",
+  "description": {{ spec.description | tojson }},
   "main": "dist/server.js",
   "scripts": {
     "dev": "ts-node server.ts",

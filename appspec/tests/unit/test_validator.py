@@ -91,6 +91,16 @@ class TestValidator:
         assert not result.valid
         assert any("Duplicate endpoint" in i.message for i in result.errors)
 
+    def test_endpoint_path_must_start_with_slash(self):
+        spec = _make_spec(
+            endpoints=[
+                Endpoint(method=HttpMethod.GET, path="items", entity="Item", operation=CrudOperation.LIST),
+            ]
+        )
+        result = validate(spec)
+        assert not result.valid
+        assert any("must start with '/'" in i.message for i in result.errors)
+
     def test_auth_required_but_disabled_warns(self):
         spec = _make_spec(
             endpoints=[
