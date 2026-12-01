@@ -173,9 +173,9 @@ def _has_mods(*names: str) -> bool:
 
 _RUFF = _ruff_cmd()
 _HAS_FASTAPI_BASE = _has_mods("fastapi", "httpx", "dotenv")
-_HAS_AUTH_DEPS = _has_mods("jwt", "bcrypt")
+_HAS_AUTH_DEPS = _has_mods("jwt", "bcrypt", "multipart")
 _HAS_MONGO_DEPS = _has_mods("pymongo", "bson")
-_HAS_SQL_DEPS = _has_mods("sqlalchemy", "asyncpg")
+_HAS_SQL_DEPS = _has_mods("sqlalchemy", "asyncpg", "greenlet")
 
 
 def _write_project(files: dict[str, str], root: Path) -> None:
