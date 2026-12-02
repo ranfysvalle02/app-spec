@@ -20,6 +20,11 @@ class BaseTarget(ABC):
     name: str = ""
     description: str = ""
 
+    #: When True, the target emits a complete, self-contained project on its
+    #: own. The composer returns ``render(spec)`` verbatim for it — no OpenAPI
+    #: document, database init scripts, or ``static/`` UI are layered on.
+    standalone: bool = False
+
     @abstractmethod
     def render(self, spec: AppSpec) -> dict[str, str]:
         """Produce files from an AppSpec. Returns ``{filepath: content}``.

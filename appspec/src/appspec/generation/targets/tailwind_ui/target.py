@@ -51,7 +51,26 @@ class TailwindUITarget(BaseTarget):
     def supports(self, spec: AppSpec) -> bool:
         return bool(spec.entities)
 
-    def render(self, spec: AppSpec) -> dict[str, str]:
+    def render(
+        self,
+        spec: AppSpec,
+        backend: str = "rest",
+        mstash_app_key: str = "pk_REPLACE_ME",
+        mstash_api_url: str = "https://m-stash.com",
+    ) -> dict[str, str]:
+        """Render the single-page UI.
+
+        ``backend`` selects the data/auth layer baked into the page:
+          * ``"rest"``   – the default REST+JWT convention (``/api/{collection}``).
+          * ``"mstash"`` – sign-in and per-user storage via the m-stash client.
+
+        ``mstash_app_key`` / ``mstash_api_url`` are only consumed by the
+        ``"mstash"`` backend; a ``pk_REPLACE_ME`` placeholder key makes the
+        generated page show a one-time setup screen on first load.
+
+        The ``"rest"`` output is the canonical frontend and must stay
+        byte-identical regardless of these parameters' existence.
+        """
         from appspec.llm.pipeline import _ensure_pages
 
         spec = _ensure_pages(spec)
@@ -76,6 +95,9 @@ class TailwindUITarget(BaseTarget):
             has_charts=has_charts,
             has_maps=has_maps,
             endpoint_roles_json=json.dumps(_endpoint_roles(spec)),
+            backend=backend,
+            mstash_app_key=mstash_app_key,
+            mstash_api_url=mstash_api_url,
         )
         return {"index.html": html}
 

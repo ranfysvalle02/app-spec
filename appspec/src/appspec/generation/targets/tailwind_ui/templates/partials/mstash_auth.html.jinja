@@ -1,0 +1,78 @@
+{# m-stash setup + sign-in screens — used when backend == 'mstash'.
+
+   Two full-screen overlays, both hidden until mstashInit() decides which to
+   show (see partials/mstash_data.js.jinja):
+     * #mstash-setup — one-time: paste the publishable pk_ key (+ API URL).
+     * #mstash-auth  — sign in or create an account against that app.
+   No inline handlers (CSP-safe); listeners are bound in mstashInit(). #}
+
+<div id="mstash-setup" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 to-gray-100 p-4">
+  <div class="bg-white rounded-xl shadow-lg w-full max-w-md p-8">
+    <h2 class="text-2xl font-bold text-gray-900 text-center mb-1">{{ spec.app_name }}</h2>
+    <p class="text-sm text-gray-500 text-center mb-6">Connect this app to m-stash to sign in and store your data.</p>
+    <form id="mstash-setup-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700">Publishable app key</label>
+        <input type="text" id="mstash-key-input" autocomplete="off" spellcheck="false"
+               placeholder="pk_…"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border font-mono">
+        <p class="mt-1 text-xs text-gray-500">
+          Starts with <code class="font-mono">pk_</code>. Never paste a secret
+          <code class="font-mono">sk_</code> key — those are server-only.
+        </p>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700">m-stash API URL</label>
+        <input type="text" id="mstash-url-input" autocomplete="off" spellcheck="false"
+               placeholder="https://m-stash.com"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border font-mono">
+      </div>
+      <div class="rounded-md bg-indigo-50 border border-indigo-100 p-3 text-xs text-indigo-800">
+        <p class="font-medium mb-1">Allow this page's origin</p>
+        <p>In the m-stash console, add this origin to your app's
+           <span class="font-medium">Allowed browser origins</span>, or requests are blocked:</p>
+        <p class="mt-1"><code id="mstash-origin" class="font-mono break-all"></code></p>
+      </div>
+      <div id="mstash-setup-error" class="hidden text-sm text-red-600 bg-red-50 rounded-md p-2"></div>
+      <button type="submit" class="w-full py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
+        Continue
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="mstash-auth" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 to-gray-100 p-4">
+  <div class="bg-white rounded-xl shadow-lg w-full max-w-sm p-8">
+    <h2 class="text-2xl font-bold text-gray-900 text-center mb-1">{{ spec.app_name }}</h2>
+    <p class="text-sm text-gray-500 text-center mb-6">Sign in to continue</p>
+    <div class="flex gap-2 mb-4">
+      <button type="button" id="mstash-tab-login" class="flex-1 py-2 text-sm font-medium rounded-md bg-indigo-600 text-white">Sign in</button>
+      <button type="button" id="mstash-tab-signup" class="flex-1 py-2 text-sm font-medium rounded-md bg-gray-100 text-gray-600">Create account</button>
+    </div>
+    <form id="mstash-auth-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700">Email</label>
+        <input type="email" id="mstash-email" autocomplete="username" required
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+      </div>
+      <div id="mstash-username-row" class="hidden">
+        <label class="block text-sm font-medium text-gray-700">Username</label>
+        <input type="text" id="mstash-username" maxlength="32" autocomplete="username"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700">Password</label>
+        <input type="password" id="mstash-password" autocomplete="current-password" required
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+        <p id="mstash-password-hint" class="hidden mt-1 text-xs text-gray-500">At least 12 characters.</p>
+      </div>
+      <div id="mstash-auth-error" class="hidden text-sm text-red-600 bg-red-50 rounded-md p-2"></div>
+      <button type="submit" id="mstash-auth-submit" class="w-full py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
+        Sign in
+      </button>
+    </form>
+    <button type="button" id="mstash-reset-key" class="mt-4 w-full text-xs text-gray-400 hover:text-gray-600">
+      Use a different m-stash key
+    </button>
+  </div>
+</div>

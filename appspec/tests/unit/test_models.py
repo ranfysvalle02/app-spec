@@ -2,8 +2,6 @@
 
 
 import pytest
-from pydantic import ValidationError
-
 from appspec.models import (
     AppSpec,
     AuthSpec,
@@ -16,6 +14,7 @@ from appspec.models import (
     IndexSpec,
     UISpec,
 )
+from pydantic import ValidationError
 
 
 def _minimal_spec(**overrides) -> dict:

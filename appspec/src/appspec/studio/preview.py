@@ -386,24 +386,45 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
     _STACK_LABELS = {
         "python-fastapi":      ("Python + FastAPI", "#3B82F6", "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg"),
         "typescript-express":  ("TypeScript + Express", "#3178C6", "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/typescript/typescript-original.svg"),
+        "static-mstash":       ("Static (no backend)", "#F59E0B", "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg"),
     }
     _DB_LABELS = {
         "mongodb":    ("MongoDB", "#00ED64", "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg"),
         "postgresql": ("PostgreSQL", "#336791", "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg"),
     }
+    is_mstash = stack == "static-mstash"
     s_label, s_color, s_icon = _STACK_LABELS.get(stack, (stack or "Unknown", "#888", ""))
-    d_label, d_color, d_icon = _DB_LABELS.get(eng_value, (eng_value or "Unknown", "#888", ""))
+    if is_mstash:
+        d_label, d_color, d_icon = ("m-stash", "#6366F1", "")
+    else:
+        d_label, d_color, d_icon = _DB_LABELS.get(eng_value, (eng_value or "Unknown", "#888", ""))
 
+    s_img = f'<img src="{s_icon}" width="12" height="12" style="border-radius:2px;" alt="">' if s_icon else ""
+    d_img = f'<img src="{d_icon}" width="12" height="12" style="border-radius:2px;" alt="">' if d_icon else ""
     stack_badge = f"""
         <div style="display:flex;align-items:center;gap:6px;margin-left:8px;padding:3px 4px;background:rgba(0,0,0,0.25);border-radius:8px;">
           <span style="display:inline-flex;align-items:center;gap:4px;background:{s_color};padding:2px 9px;border-radius:5px;font-size:10px;font-weight:700;color:#fff;">
-            <img src="{s_icon}" width="12" height="12" style="border-radius:2px;" alt="">{s_label}
+            {s_img}{s_label}
           </span>
           <span style="color:rgba(255,255,255,0.3);font-size:11px;">+</span>
           <span style="display:inline-flex;align-items:center;gap:4px;background:{d_color};padding:2px 9px;border-radius:5px;font-size:10px;font-weight:700;color:#fff;">
-            <img src="{d_icon}" width="12" height="12" style="border-radius:2px;" alt="">{d_label}
+            {d_img}{d_label}
           </span>
         </div>"""
+
+    if is_mstash:
+        creds_note = (
+            '<span style="color:rgba(255,255,255,0.75);font-size:10px;margin-left:4px;">'
+            'Preview simulates data; the download signs in with m-stash.</span>'
+        )
+    else:
+        creds_note = (
+            '<span style="color:rgba(255,255,255,0.4);font-size:10px;margin-left:4px;">'
+            '<code style="background:rgba(255,255,255,0.12);padding:1px 5px;border-radius:3px;font-size:9px;color:rgba(255,255,255,0.8);">demo@demo.com</code>'
+            ' / '
+            '<code style="background:rgba(255,255,255,0.12);padding:1px 5px;border-radius:3px;font-size:9px;color:rgba(255,255,255,0.8);">demo1234</code>'
+            '</span>'
+        )
 
     banner = f"""<div id="appspec-preview-banner" style="position:fixed;top:0;left:0;right:0;z-index:9999;
       background:linear-gradient(135deg,#6366f1,#4f46e5,#7c3aed);padding:9px 20px;
@@ -415,11 +436,7 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
         <span style="color:rgba(255,255,255,0.95);font-size:13px;font-weight:600;">{app_name}</span>
         {stack_badge}
         {tabs_html}
-        <span style="color:rgba(255,255,255,0.4);font-size:10px;margin-left:4px;">
-          <code style="background:rgba(255,255,255,0.12);padding:1px 5px;border-radius:3px;font-size:9px;color:rgba(255,255,255,0.8);">demo@demo.com</code>
-          /
-          <code style="background:rgba(255,255,255,0.12);padding:1px 5px;border-radius:3px;font-size:9px;color:rgba(255,255,255,0.8);">demo1234</code>
-        </span>
+        {creds_note}
       </div>
       <a href="/download/{session_id}" style="background:#fff;color:#4f46e5;padding:5px 16px;
         border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;

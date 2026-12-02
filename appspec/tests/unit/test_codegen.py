@@ -1,7 +1,6 @@
 """Tests for the deterministic code generation engine."""
 
 import pytest
-
 from appspec.generation.registry import TargetRegistry, generate, get_registry
 from appspec.models import (
     AppSpec,

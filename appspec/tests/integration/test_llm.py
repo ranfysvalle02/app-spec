@@ -10,7 +10,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-
 from appspec.models import AppSpec
 from appspec.validation import validate
 
@@ -190,7 +189,6 @@ class TestProviderResilience:
     @pytest.mark.asyncio
     async def test_auth_error_is_not_retried(self):
         import litellm
-
         from appspec.llm.pipeline import create_spec
 
         auth_err = litellm.AuthenticationError(
@@ -208,7 +206,6 @@ class TestProviderResilience:
     @pytest.mark.asyncio
     async def test_schema_mode_bad_request_falls_back_to_json_object(self):
         import litellm
-
         from appspec.llm.pipeline import create_spec
 
         bad_schema = litellm.BadRequestError(
@@ -252,9 +249,8 @@ class TestProviderResilience:
         assert resolve_model("openai/gpt-4o") == "openai/gpt-4o"
 
     def test_cli_create_reports_missing_key(self, monkeypatch):
-        from click.testing import CliRunner
-
         from appspec.cli.main import main
+        from click.testing import CliRunner
 
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)
         monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
@@ -416,7 +412,6 @@ class TestPlanning:
     @pytest.mark.asyncio
     async def test_create_spec_with_plan_still_fails_fast_on_auth_error(self):
         import litellm
-
         from appspec.llm.pipeline import create_spec
 
         auth_err = litellm.AuthenticationError(
@@ -428,9 +423,8 @@ class TestPlanning:
                 await create_spec("A vet clinic", model="test-model", plan=_plan())
 
     def test_cli_plan_out_then_plan(self, tmp_path, monkeypatch):
-        from click.testing import CliRunner
-
         from appspec.cli.main import main
+        from click.testing import CliRunner
 
         monkeypatch.setenv("GEMINI_API_KEY", "test-key")
         plan_file = tmp_path / "plan.json"

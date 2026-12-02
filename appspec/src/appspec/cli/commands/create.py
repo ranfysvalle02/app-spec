@@ -190,6 +190,30 @@ def _write_outputs(spec, target: str, output: str | None, run: bool, dry_run: bo
     for fp in sorted(code_files):
         console.print(f"  [dim]{fp}[/dim]")
 
+    is_standalone = False
+    try:
+        from appspec.generation.registry import get_registry
+        is_standalone = bool(getattr(get_registry().get(target), "standalone", False))
+    except KeyError:
+        pass
+
+    if is_standalone:
+        if run:
+            console.print(
+                "\n[yellow]--run has no effect for a static, no-backend stack "
+                "(there is no server to start).[/yellow]"
+            )
+        console.print("\nNext steps:")
+        console.print(f"  cd {output_dir}")
+        console.print("  python3 -m http.server 8000   [dim]# or any static host[/dim]")
+        console.print("  open http://localhost:8000")
+        console.print(
+            "\n[dim]Create an m-stash app at https://m-stash.com, add this origin to its "
+            "Allowed browser origins, then paste the pk_ key on the setup screen. "
+            "See README.md.[/dim]"
+        )
+        return
+
     if run:
         console.print("\n[bold]Starting docker compose...[/bold]")
         try:

@@ -186,8 +186,19 @@ An AppSpec is a JSON document that describes *what* an application is — not *h
 | `mongodb-artifacts` | MongoDB-native JS scripts | MongoDB |
 | `sql-artifacts` | PostgreSQL SQL scripts | PostgreSQL |
 | `tailwind-ui` | Tailwind CSS + vanilla JS | Any (REST API) |
+| `static-mstash` | Static single-page app (no backend) | Any — [m-stash](https://m-stash.com) for sign-in + per-user data |
 
 Targets that don't support the spec's engine are automatically skipped during generation. Adding a new stack is pluggable — write a Jinja2 template set and register it as a target.
+
+### Static + m-stash (no backend)
+
+The `static-mstash` target produces the same Tailwind UI as the backend stacks, but swaps its single `api()`/auth layer for [m-stash](https://m-stash.com): sign-in and per-user storage with no server, database, or Docker. The output is just `index.html` plus a `README.md`, so it drops onto any static host.
+
+- Only a **publishable `pk_` key** is ever embedded in the page; it ships with a `pk_REPLACE_ME` placeholder that triggers a one-time setup screen on first load. Secret `sk_` keys are server-only and rejected everywhere in the UI.
+- The page's origin must be added to the app's **Allowed browser origins** in the m-stash console, or requests are blocked.
+- There are **no server-side roles**: each signed-in user gets their own private records. For shared data or role-based access, use `python-fastapi` or `typescript-express`.
+
+In the studio, previews of this stack render the REST-mode UI so the sandbox can simulate data; the downloaded app signs in with m-stash.
 
 ## CLI
 

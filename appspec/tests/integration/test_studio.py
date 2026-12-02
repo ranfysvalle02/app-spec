@@ -13,8 +13,6 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from fastapi.testclient import TestClient  # noqa: E402
-
 from appspec.generation.composer import compose_full_project  # noqa: E402
 from appspec.models import (  # noqa: E402
     AppSpec,
@@ -28,6 +26,7 @@ from appspec.studio import security  # noqa: E402
 from appspec.studio.app import create_app  # noqa: E402
 from appspec.studio.security import RateLimiter, sanitize_prompt  # noqa: E402
 from appspec.studio.storage import MemoryStudioStore  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
 
 def _demo_spec() -> AppSpec:
@@ -142,6 +141,66 @@ def test_preview_injects_banner(seeded_client):
     r = seeded_client.get("/preview/sess-1")
     assert r.status_code == 200
     assert "appspec-preview-banner" in r.text
+
+
+# ── Static + m-stash stack ───────────────────────────────────────────────────
+
+
+def _seed_store_mstash() -> MemoryStudioStore:
+    store = MemoryStudioStore()
+    spec = _demo_spec()
+    files = compose_full_project(spec, "static-mstash")
+
+    async def _fill():
+        await store.save_generation({
+            "session_id": "sess-m", "prompt": "a shop app", "engine": "mongodb",
+            "stack": "static-mstash", "spec": spec.to_dict(), "files": files,
+            "app_name": "Shop", "slug": "shop", "entity_count": 1,
+            "endpoint_count": len(spec.endpoints), "file_count": len(files),
+            "created_at": datetime.now(timezone.utc),
+        })
+
+    asyncio.run(_fill())
+    return store
+
+
+@pytest.fixture
+def seeded_mstash_client():
+    with TestClient(create_app(store=_seed_store_mstash())) as c:
+        yield c
+
+
+def test_static_mstash_is_a_valid_stack():
+    from appspec.studio.app import _VALID_STACKS
+
+    assert "static-mstash" in _VALID_STACKS
+
+
+def test_mstash_preview_uses_rest_ui_and_labels(seeded_mstash_client):
+    r = seeded_mstash_client.get("/preview/sess-m")
+    assert r.status_code == 200
+    # The preview renders the REST-mode Tailwind UI (so the sandbox shim can
+    # simulate data) — never the m-stash adapter.
+    assert "mstashInit" not in r.text
+    assert "async function api(" in r.text
+    # Banner reflects the no-backend stack and explains the preview.
+    assert "Static (no backend)" in r.text
+    assert "Preview simulates data; the download signs in with m-stash." in r.text
+
+
+def test_mstash_download_contains_only_standalone_files(seeded_mstash_client):
+    import io
+    import zipfile
+
+    r = seeded_mstash_client.get("/download/sess-m")
+    assert r.status_code == 200
+    names = set(zipfile.ZipFile(io.BytesIO(r.content)).namelist())
+    assert "index.html" in names
+    assert "README.md" in names
+    assert "appspec.json" in names  # always added by the download route
+    # No backend scaffolding.
+    assert "docker-compose.yml" not in names
+    assert "openapi.json" not in names
 
 
 def test_missing_session_404(client):

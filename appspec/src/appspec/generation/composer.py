@@ -30,6 +30,12 @@ def compose_full_project(spec: AppSpec, primary_target: str) -> dict[str, str]:
             f"(engine={spec.database.engine.value})"
         )
     files.update(primary.render(spec))
+
+    # Standalone targets ship a complete, self-contained project. Don't layer on
+    # the backend scaffolding (OpenAPI document, DB init scripts, static/ UI).
+    if getattr(primary, "standalone", False):
+        return files
+
     files.setdefault("openapi.json", render_openapi_json(spec))
 
     _compose_db_init(spec, files)

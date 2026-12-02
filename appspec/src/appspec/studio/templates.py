@@ -322,10 +322,28 @@ tailwind.config = {
               </div>
             </div>
           </label>
+
+          <label class="stack-card group cursor-pointer block">
+            <input type="radio" name="stack" value="static-mstash" class="hidden peer">
+            <div class="glass rounded-xl p-4 border border-white/[0.06] transition-all duration-300 relative">
+              <div class="check-mark absolute top-3 right-3 w-5 h-5 rounded-full bg-accent items-center justify-center">
+                <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-lg bg-white/[0.06] flex items-center justify-center shrink-0">
+                  <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/html5/html5-original.svg" alt="Static" class="w-7 h-7">
+                </div>
+                <div class="min-w-0">
+                  <div class="text-sm font-bold text-zinc-100">Static + m-stash</div>
+                  <div class="text-[11px] text-zinc-500">No backend &middot; sign-in via m-stash</div>
+                </div>
+              </div>
+            </div>
+          </label>
         </div>
 
         <!-- Database column -->
-        <div class="space-y-2">
+        <div id="db-column" class="space-y-2 transition-opacity duration-300">
           <div class="text-[10px] font-bold text-zinc-600 uppercase tracking-[0.2em] px-1 mb-1">Database</div>
 
           <label class="stack-card db-card group cursor-pointer block">
@@ -500,7 +518,7 @@ tailwind.config = {
               <span class="text-[10px] font-bold text-mint bg-mint/15 w-5 h-5 rounded-full flex items-center justify-center shrink-0">3</span>
               <span class="text-xs font-semibold text-zinc-200 group-hover:text-mint transition-colors">Download .zip</span>
             </div>
-            <div class="text-[10px] text-zinc-500 leading-relaxed">Get the complete project &mdash; <span class="font-mono">docker compose up</span> and go</div>
+            <div id="download-sub" class="text-[10px] text-zinc-500 leading-relaxed">Get the complete project &mdash; <span class="font-mono">docker compose up</span> and go</div>
           </a>
         </div>
 
@@ -593,7 +611,7 @@ tailwind.config = {
         <svg class="w-2.5 h-2.5 text-zinc-600 group-open:rotate-90 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
         What stacks are supported?
       </summary>
-      <p class="text-[11px] text-zinc-500 leading-relaxed pl-4.5 pb-1"><strong>Python + FastAPI</strong> and <strong>TypeScript + Express</strong>, each with <strong>MongoDB</strong> or <strong>PostgreSQL</strong>. Every project includes Docker, JWT auth, RBAC, seed data, and a Tailwind UI.</p>
+      <p class="text-[11px] text-zinc-500 leading-relaxed pl-4.5 pb-1"><strong>Python + FastAPI</strong> and <strong>TypeScript + Express</strong>, each with <strong>MongoDB</strong> or <strong>PostgreSQL</strong> &mdash; Docker, JWT auth, RBAC, seed data, and a Tailwind UI. Or <strong>Static + m-stash</strong>: one <span class="font-mono">index.html</span> with no backend, using <a href="https://m-stash.com" target="_blank" rel="noopener" class="underline hover:text-zinc-400">m-stash</a> for sign-in and per-user data.</p>
     </details>
 
     <details class="group">
@@ -833,15 +851,37 @@ function setupScrollFx() {
   document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
 }
 
+const STACK_LABELS = {
+  'python-fastapi': 'Python + FastAPI',
+  'typescript-express': 'TypeScript + Express',
+  'static-mstash': 'Static + m-stash',
+};
+
 function updateRecipeBar() {
   const stack = document.querySelector('input[name="stack"]:checked')?.value || 'python-fastapi';
   const engine = document.querySelector('input[name="engine"]:checked')?.value || 'mongodb';
-  const stackLabel = stack === 'typescript-express' ? 'TypeScript + Express' : 'Python + FastAPI';
-  const dbLabel = engine === 'postgresql' ? 'PostgreSQL' : 'MongoDB';
+  const isStatic = stack === 'static-mstash';
+  const stackLabel = STACK_LABELS[stack] || STACK_LABELS['python-fastapi'];
+  const dbLabel = isStatic ? 'm-stash' : (engine === 'postgresql' ? 'PostgreSQL' : 'MongoDB');
   const langEl = document.getElementById('recipe-lang');
   const dbEl = document.getElementById('recipe-db');
   if (langEl) langEl.textContent = stackLabel;
   if (dbEl) dbEl.textContent = dbLabel;
+
+  // The static stack has no backend database — dim and disable that column so
+  // the engine choice is clearly inert (the value is kept but ignored).
+  const dbCol = document.getElementById('db-column');
+  if (dbCol) {
+    dbCol.classList.toggle('opacity-40', isStatic);
+    dbCol.classList.toggle('pointer-events-none', isStatic);
+    dbCol.querySelectorAll('input[name="engine"]').forEach((r) => { r.disabled = isStatic; });
+  }
+  const dlSub = document.getElementById('download-sub');
+  if (dlSub) {
+    dlSub.innerHTML = isStatic
+      ? 'One <span class="font-mono">index.html</span> &mdash; host it anywhere, sign in with m-stash'
+      : 'Get the complete project &mdash; <span class="font-mono">docker compose up</span> and go';
+  }
   const bar = document.getElementById('recipe-bar');
   if (bar) {
     bar.style.borderColor = 'rgba(99,102,241,0.25)';

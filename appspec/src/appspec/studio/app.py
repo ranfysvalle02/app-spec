@@ -42,7 +42,7 @@ from appspec.studio.templates import render_index_html
 log = logging.getLogger("appspec.studio")
 
 _VALID_ENGINES = {"mongodb", "postgresql"}
-_VALID_STACKS = {"python-fastapi", "typescript-express"}
+_VALID_STACKS = {"python-fastapi", "typescript-express", "static-mstash"}
 
 # Idle interval between SSE keep-alives while an LLM call is in flight.
 _HEARTBEAT_SECONDS = 5.0
@@ -692,11 +692,19 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
         session = await _load_session(session_id)
         if not session:
             return PlainTextResponse("Preview not found", status_code=404)
-        raw_html = session["files"].get("static/index.html", "")
+        stack = session.get("stack", "")
+        if stack == "static-mstash":
+            # The downloaded app signs in with m-stash, which can't run inside
+            # the opaque-origin preview sandbox. Render the REST-mode Tailwind UI
+            # instead so the sandbox's fetch shim can simulate data.
+            from appspec.generation.targets.tailwind_ui.target import TailwindUITarget
+            raw_html = TailwindUITarget().render(session["spec"]).get("index.html", "")
+        else:
+            raw_html = session["files"].get("static/index.html", "")
         if not raw_html:
             return PlainTextResponse("No UI generated for this stack", status_code=404)
         return HTMLResponse(
-            build_preview_page(raw_html, session_id, session["spec"], session.get("stack", ""))
+            build_preview_page(raw_html, session_id, session["spec"], stack)
         )
 
     # ── History API ───────────────────────────────────────────────────────────

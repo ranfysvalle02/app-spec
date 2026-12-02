@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import pytest
-
 from appspec.compiler import compile_to_folder, load_from_file, load_from_folder
 from appspec.models import AppSpec, DataField, EntitySpec, FieldType
 from appspec.scaffold import init_folder

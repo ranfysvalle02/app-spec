@@ -26,7 +26,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from appspec.generation.composer import compose_full_project
 from appspec.generation.registry import generate
 from appspec.models import (

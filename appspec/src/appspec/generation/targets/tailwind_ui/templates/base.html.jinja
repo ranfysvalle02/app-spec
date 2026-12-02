@@ -22,9 +22,13 @@
 </head>
 <body class="bg-gray-50 text-gray-900 min-h-screen">
 
+{% if backend == 'mstash' %}
+{% include "partials/mstash_auth.html.jinja" %}
+{% else %}
 {% include "partials/auth.html.jinja" %}
+{% endif %}
 
-<div id="app-container" {% if spec.auth.enabled %}class="hidden"{% endif %}>
+<div id="app-container" {% if backend == 'mstash' or spec.auth.enabled %}class="hidden"{% endif %}>
 
 {% include "partials/nav.html.jinja" %}
 
@@ -47,7 +51,7 @@
 // Configuration (generated from AppSpec — backend-agnostic)
 // ═══════════════════════════════════════════════════════════════════════════
 const API_BASE = new URLSearchParams(window.location.search).get('api') || '/api';
-const AUTH_ENABLED = {{ 'true' if spec.auth.enabled else 'false' }};
+const AUTH_ENABLED = {{ 'false' if backend == 'mstash' else ('true' if spec.auth.enabled else 'false') }};
 const PAGE_SIZE = 50;
 
 const ENTITIES = {
@@ -119,6 +123,9 @@ const tableState = {};
 // Section init registry — each section template registers its init function
 const SECTION_INIT = {};
 
+{% if backend == 'mstash' %}
+{% include "partials/mstash_data.js.jinja" %}
+{% else %}
 {% if spec.auth.enabled %}
 // ═══════════════════════════════════════════════════════════════════════════
 // Auth
@@ -222,6 +229,7 @@ async function api(method, path, body) {
   }
   return res.json();
 }
+{% endif %}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Shared Helpers (backend-agnostic aggregation)
@@ -1209,7 +1217,7 @@ const ACTION_MAP = {
   cardGridRefresh: (el) => cardGridRefresh(el.dataset.section),
   listRefresh:     (el) => listRefresh(el.dataset.section),
   retrySection:    (el) => { const id = el.dataset.section; if (SECTION_INIT[id]) SECTION_INIT[id](); },
-{% if spec.auth.enabled %}
+{% if spec.auth.enabled and backend != 'mstash' %}
   showAuthTab:     (el) => showAuthTab(el.dataset.mode),
 {% endif %}
 };
@@ -1235,7 +1243,7 @@ document.addEventListener('change', (e) => {
 function bindForms() {
   const modalForm = document.getElementById('modal-form');
   if (modalForm) modalForm.addEventListener('submit', (e) => handleSubmit(e));
-{% if spec.auth.enabled %}
+{% if spec.auth.enabled and backend != 'mstash' %}
   const authForm = document.getElementById('auth-form');
   if (authForm) authForm.addEventListener('submit', (e) => handleAuth(e));
 {% endif %}
@@ -1265,6 +1273,9 @@ document.addEventListener('DOMContentLoaded', () => {
     activePage = PAGES.find(p => p.id === hashPage);
     switchPage(hashPage, false);
   }
+{% if backend == 'mstash' %}
+  mstashInit();
+{% else %}
 {% if spec.auth.enabled %}
   if (authToken) {
     try {
@@ -1275,6 +1286,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 {% else %}
   initActivePage();
+{% endif %}
 {% endif %}
 });
 </script>

@@ -1,0 +1,2233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Veterinary Clinic</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    .modal-backdrop { transition: opacity 0.15s ease; }
+    .modal-panel { transition: transform 0.15s ease, opacity 0.15s ease; }
+    [x-cloak] { display: none !important; }
+    .spinner { border: 2px solid #e5e7eb; border-top-color: #6366f1; border-radius: 50%; width: 1.25rem; height: 1.25rem; animation: spin 0.6s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+
+
+<div id="mstash-setup" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 to-gray-100 p-4">
+  <div class="bg-white rounded-xl shadow-lg w-full max-w-md p-8">
+    <h2 class="text-2xl font-bold text-gray-900 text-center mb-1">Veterinary Clinic</h2>
+    <p class="text-sm text-gray-500 text-center mb-6">Connect this app to m-stash to sign in and store your data.</p>
+    <form id="mstash-setup-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700">Publishable app key</label>
+        <input type="text" id="mstash-key-input" autocomplete="off" spellcheck="false"
+               placeholder="pk_…"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border font-mono">
+        <p class="mt-1 text-xs text-gray-500">
+          Starts with <code class="font-mono">pk_</code>. Never paste a secret
+          <code class="font-mono">sk_</code> key — those are server-only.
+        </p>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700">m-stash API URL</label>
+        <input type="text" id="mstash-url-input" autocomplete="off" spellcheck="false"
+               placeholder="https://m-stash.com"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border font-mono">
+      </div>
+      <div class="rounded-md bg-indigo-50 border border-indigo-100 p-3 text-xs text-indigo-800">
+        <p class="font-medium mb-1">Allow this page's origin</p>
+        <p>In the m-stash console, add this origin to your app's
+           <span class="font-medium">Allowed browser origins</span>, or requests are blocked:</p>
+        <p class="mt-1"><code id="mstash-origin" class="font-mono break-all"></code></p>
+      </div>
+      <div id="mstash-setup-error" class="hidden text-sm text-red-600 bg-red-50 rounded-md p-2"></div>
+      <button type="submit" class="w-full py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
+        Continue
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="mstash-auth" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 to-gray-100 p-4">
+  <div class="bg-white rounded-xl shadow-lg w-full max-w-sm p-8">
+    <h2 class="text-2xl font-bold text-gray-900 text-center mb-1">Veterinary Clinic</h2>
+    <p class="text-sm text-gray-500 text-center mb-6">Sign in to continue</p>
+    <div class="flex gap-2 mb-4">
+      <button type="button" id="mstash-tab-login" class="flex-1 py-2 text-sm font-medium rounded-md bg-indigo-600 text-white">Sign in</button>
+      <button type="button" id="mstash-tab-signup" class="flex-1 py-2 text-sm font-medium rounded-md bg-gray-100 text-gray-600">Create account</button>
+    </div>
+    <form id="mstash-auth-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700">Email</label>
+        <input type="email" id="mstash-email" autocomplete="username" required
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+      </div>
+      <div id="mstash-username-row" class="hidden">
+        <label class="block text-sm font-medium text-gray-700">Username</label>
+        <input type="text" id="mstash-username" maxlength="32" autocomplete="username"
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700">Password</label>
+        <input type="password" id="mstash-password" autocomplete="current-password" required
+               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+        <p id="mstash-password-hint" class="hidden mt-1 text-xs text-gray-500">At least 12 characters.</p>
+      </div>
+      <div id="mstash-auth-error" class="hidden text-sm text-red-600 bg-red-50 rounded-md p-2"></div>
+      <button type="submit" id="mstash-auth-submit" class="w-full py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
+        Sign in
+      </button>
+    </form>
+    <button type="button" id="mstash-reset-key" class="mt-4 w-full text-xs text-gray-400 hover:text-gray-600">
+      Use a different m-stash key
+    </button>
+  </div>
+</div>
+
+<div id="app-container" class="hidden">
+
+<header class="bg-white border-b border-gray-200 shadow-sm">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+    <div>
+      <h1 class="text-xl font-bold text-gray-900">Veterinary Clinic</h1>
+      <p class="text-sm text-gray-500 mt-0.5">A comprehensive application for managing pet owners, their pets (patients), and all associated appointments within a veterinary clinic.</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="text-xs text-gray-400">AppSpec v1.0</span>
+      <span id="user-badge" class="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full"></span>
+      <button data-action="logout" class="text-xs text-gray-500 hover:text-red-600">Logout</button>
+    </div>
+  </div>
+</header>
+
+<nav class="bg-white border-b border-gray-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto" id="page-tabs">
+    <button
+      data-page="dashboard"
+      data-action="switchPage"
+      class="page-tab px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors
+             border-indigo-500 text-indigo-600"
+    >Dashboard</button>
+    <button
+      data-page="owners"
+      data-action="switchPage"
+      class="page-tab px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors
+             border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+    >Owner</button>
+    <button
+      data-page="patients"
+      data-action="switchPage"
+      class="page-tab px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors
+             border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+    >Patient</button>
+    <button
+      data-page="appointments"
+      data-action="switchPage"
+      class="page-tab px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors
+             border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+    >Appointment</button>
+  </div>
+</nav>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+  <div id="page-dashboard" class="page-container ">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+  <div class="md:col-span-2 lg:col-span-3">
+<div id="section-overview-kpis" class="grid grid-cols-2 md:grid-cols-3 gap-4">
+  <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+    <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Owner</p>
+    <div class="mt-1" id="kpi-overview-kpis-0">
+      <div class="h-7 w-16 bg-gray-200 rounded animate-pulse"></div>
+    </div>
+  </div>
+  <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+    <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Patient</p>
+    <div class="mt-1" id="kpi-overview-kpis-1">
+      <div class="h-7 w-16 bg-gray-200 rounded animate-pulse"></div>
+    </div>
+  </div>
+  <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+    <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Appointment</p>
+    <div class="mt-1" id="kpi-overview-kpis-2">
+      <div class="h-7 w-16 bg-gray-200 rounded animate-pulse"></div>
+    </div>
+  </div>
+</div>
+  </div>
+  <div class="col-span-1">
+<div id="section-chart-owners-created_at" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+  <h3 class="text-sm font-semibold text-gray-700 mb-3">Owner over Time</h3>
+  <div class="relative w-full" style="height: 260px;">
+    <div id="skeleton-chart-owners-created_at" class="absolute inset-0 flex items-center justify-center">
+      <div class="w-full h-full bg-gray-100 rounded animate-pulse"></div>
+    </div>
+    <canvas id="canvas-chart-owners-created_at" class="block w-full h-full"></canvas>
+  </div>
+</div>
+  </div>
+  <div class="col-span-1">
+<div id="section-chart-patients-date_of_birth" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+  <h3 class="text-sm font-semibold text-gray-700 mb-3">Patient over Time</h3>
+  <div class="relative w-full" style="height: 260px;">
+    <div id="skeleton-chart-patients-date_of_birth" class="absolute inset-0 flex items-center justify-center">
+      <div class="w-full h-full bg-gray-100 rounded animate-pulse"></div>
+    </div>
+    <canvas id="canvas-chart-patients-date_of_birth" class="block w-full h-full"></canvas>
+  </div>
+</div>
+  </div>
+  <div class="col-span-1">
+<div id="section-chart-appointments-status" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+  <h3 class="text-sm font-semibold text-gray-700 mb-3">Appointment by Status</h3>
+  <div class="relative w-full" style="height: 260px;">
+    <div id="skeleton-chart-appointments-status" class="absolute inset-0 flex items-center justify-center">
+      <div class="w-full h-full bg-gray-100 rounded animate-pulse"></div>
+    </div>
+    <canvas id="canvas-chart-appointments-status" class="block w-full h-full"></canvas>
+  </div>
+</div>
+  </div>
+  <div class="col-span-1">
+<div id="section-chart-appointments-appointment_date" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
+  <h3 class="text-sm font-semibold text-gray-700 mb-3">Appointment over Time</h3>
+  <div class="relative w-full" style="height: 260px;">
+    <div id="skeleton-chart-appointments-appointment_date" class="absolute inset-0 flex items-center justify-center">
+      <div class="w-full h-full bg-gray-100 rounded animate-pulse"></div>
+    </div>
+    <canvas id="canvas-chart-appointments-appointment_date" class="block w-full h-full"></canvas>
+  </div>
+</div>
+  </div>
+</div>
+  </div>
+  <div id="page-owners" class="page-container hidden">
+<div class="space-y-6">
+<div id="section-table-owners" class="bg-white rounded-lg border border-gray-200 shadow-sm">
+  <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+    <h3 class="text-sm font-semibold text-gray-700">Owner</h3>
+    <div class="flex items-center gap-2">
+      <div id="loading-table-owners" class="hidden"><span class="spinner"></span></div>
+      <button data-action="tableRefresh" data-section="table-owners" class="text-xs text-indigo-600 hover:text-indigo-800">Refresh</button>
+      <button id="create-btn-table-owners" data-action="tableOpenCreate" data-section="table-owners" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        New
+      </button>
+    </div>
+  </div>
+
+  <div id="filters-table-owners" class="flex flex-wrap gap-3 px-4 py-2 border-b border-gray-50"></div>
+
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50" id="thead-table-owners"></thead>
+      <tbody class="divide-y divide-gray-200" id="tbody-table-owners"></tbody>
+    </table>
+  </div>
+  <div id="empty-table-owners" class="hidden p-10 text-center text-gray-400">
+    <p class="text-base">No records yet</p>
+    <p class="text-sm mt-1">Click <strong>New</strong> to create one.</p>
+  </div>
+
+  <div id="pag-table-owners" class="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+    <button data-action="tablePrev" data-section="table-owners" class="tbl-prev px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" disabled>Previous</button>
+    <span class="tbl-page-info text-xs text-gray-500"></span>
+    <button data-action="tableNext" data-section="table-owners" class="tbl-next px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" disabled>Next</button>
+  </div>
+</div>
+</div>
+  </div>
+  <div id="page-patients" class="page-container hidden">
+<div class="space-y-6">
+<div id="section-table-patients" class="bg-white rounded-lg border border-gray-200 shadow-sm">
+  <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+    <h3 class="text-sm font-semibold text-gray-700">Patient</h3>
+    <div class="flex items-center gap-2">
+      <div id="loading-table-patients" class="hidden"><span class="spinner"></span></div>
+      <button data-action="tableRefresh" data-section="table-patients" class="text-xs text-indigo-600 hover:text-indigo-800">Refresh</button>
+      <button id="create-btn-table-patients" data-action="tableOpenCreate" data-section="table-patients" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        New
+      </button>
+    </div>
+  </div>
+
+  <div id="filters-table-patients" class="flex flex-wrap gap-3 px-4 py-2 border-b border-gray-50"></div>
+
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50" id="thead-table-patients"></thead>
+      <tbody class="divide-y divide-gray-200" id="tbody-table-patients"></tbody>
+    </table>
+  </div>
+  <div id="empty-table-patients" class="hidden p-10 text-center text-gray-400">
+    <p class="text-base">No records yet</p>
+    <p class="text-sm mt-1">Click <strong>New</strong> to create one.</p>
+  </div>
+
+  <div id="pag-table-patients" class="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+    <button data-action="tablePrev" data-section="table-patients" class="tbl-prev px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" disabled>Previous</button>
+    <span class="tbl-page-info text-xs text-gray-500"></span>
+    <button data-action="tableNext" data-section="table-patients" class="tbl-next px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" disabled>Next</button>
+  </div>
+</div>
+</div>
+  </div>
+  <div id="page-appointments" class="page-container hidden">
+<div class="space-y-6">
+<div id="section-table-appointments" class="bg-white rounded-lg border border-gray-200 shadow-sm">
+  <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+    <h3 class="text-sm font-semibold text-gray-700">Appointment</h3>
+    <div class="flex items-center gap-2">
+      <div id="loading-table-appointments" class="hidden"><span class="spinner"></span></div>
+      <button data-action="tableRefresh" data-section="table-appointments" class="text-xs text-indigo-600 hover:text-indigo-800">Refresh</button>
+      <button id="create-btn-table-appointments" data-action="tableOpenCreate" data-section="table-appointments" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 transition-colors">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        New
+      </button>
+    </div>
+  </div>
+
+  <div id="filters-table-appointments" class="flex flex-wrap gap-3 px-4 py-2 border-b border-gray-50"></div>
+
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50" id="thead-table-appointments"></thead>
+      <tbody class="divide-y divide-gray-200" id="tbody-table-appointments"></tbody>
+    </table>
+  </div>
+  <div id="empty-table-appointments" class="hidden p-10 text-center text-gray-400">
+    <p class="text-base">No records yet</p>
+    <p class="text-sm mt-1">Click <strong>New</strong> to create one.</p>
+  </div>
+
+  <div id="pag-table-appointments" class="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+    <button data-action="tablePrev" data-section="table-appointments" class="tbl-prev px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" disabled>Previous</button>
+    <span class="tbl-page-info text-xs text-gray-500"></span>
+    <button data-action="tableNext" data-section="table-appointments" class="tbl-next px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" disabled>Next</button>
+  </div>
+</div>
+</div>
+  </div>
+</main>
+
+</div>
+
+<div id="modal" class="hidden fixed inset-0 z-50">
+  <div class="modal-backdrop fixed inset-0 bg-black/40" data-action="closeModal"></div>
+  <div class="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
+    <div class="modal-panel bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto pointer-events-auto">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <h2 id="modal-title" class="text-lg font-semibold"></h2>
+        <button data-action="closeModal" class="text-gray-400 hover:text-gray-600">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="modal-form" class="px-6 py-4 space-y-4">
+        <div id="form-fields"></div>
+        <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
+          <button type="button" data-action="closeModal" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="delete-modal" class="hidden fixed inset-0 z-50">
+  <div class="modal-backdrop fixed inset-0 bg-black/40" data-action="closeDeleteModal"></div>
+  <div class="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
+    <div class="modal-panel bg-white rounded-xl shadow-2xl w-full max-w-sm pointer-events-auto p-6">
+      <h3 class="text-lg font-semibold text-gray-900 mb-2">Delete Record</h3>
+      <p class="text-sm text-gray-500 mb-6">This action cannot be undone. Are you sure?</p>
+      <div class="flex justify-end gap-3">
+        <button data-action="closeDeleteModal" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50">Cancel</button>
+        <button data-action="confirmDelete" class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700">Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast" class="hidden fixed bottom-6 right-6 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white transition-opacity"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// Configuration (generated from AppSpec — backend-agnostic)
+// ═══════════════════════════════════════════════════════════════════════════
+const API_BASE = new URLSearchParams(window.location.search).get('api') || '/api';
+const AUTH_ENABLED = false;
+const PAGE_SIZE = 50;
+
+const ENTITIES = {
+  'owners': {
+    name: 'Owner',
+    collection: 'owners',
+    fields: [
+      {
+        name: 'id',
+        type: 'string',
+        required: true,
+        label: 'Id',
+        filterable: false,
+        sortable: false,
+        unique: false,
+        description: 'Unique identifier for the owner.',
+      },
+      {
+        name: 'first_name',
+        type: 'string',
+        required: true,
+        label: 'First Name',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The first name of the pet owner.',
+      },
+      {
+        name: 'last_name',
+        type: 'string',
+        required: true,
+        label: 'Last Name',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The last name of the pet owner.',
+      },
+      {
+        name: 'email',
+        type: 'string',
+        required: true,
+        label: 'Email',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The email address of the pet owner, used for communication.',
+      },
+      {
+        name: 'phone_number',
+        type: 'string',
+        required: true,
+        label: 'Phone Number',
+        filterable: false,
+        sortable: false,
+        unique: false,
+        description: 'The primary phone number of the pet owner.',
+      },
+      {
+        name: 'address',
+        type: 'string',
+        required: true,
+        label: 'Address',
+        filterable: false,
+        sortable: false,
+        unique: false,
+        description: 'The physical address of the pet owner.',
+      },
+      {
+        name: 'created_at',
+        type: 'datetime',
+        required: true,
+        label: 'Created At',
+        filterable: false,
+        sortable: true,
+        unique: false,
+        description: 'Timestamp when the owner record was created.',
+      },
+    ],
+  },
+  'patients': {
+    name: 'Patient',
+    collection: 'patients',
+    fields: [
+      {
+        name: 'id',
+        type: 'string',
+        required: true,
+        label: 'Id',
+        filterable: false,
+        sortable: false,
+        unique: false,
+        description: 'Unique identifier for the patient (pet).',
+      },
+      {
+        name: 'name',
+        type: 'string',
+        required: true,
+        label: 'Name',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The name of the pet.',
+      },
+      {
+        name: 'species',
+        type: 'string',
+        required: true,
+        label: 'Species',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The species of the pet (e.g., Dog, Cat, Bird).',
+      },
+      {
+        name: 'breed',
+        type: 'string',
+        required: true,
+        label: 'Breed',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The breed of the pet.',
+      },
+      {
+        name: 'date_of_birth',
+        type: 'datetime',
+        required: true,
+        label: 'Date Of Birth',
+        filterable: false,
+        sortable: true,
+        unique: false,
+        description: 'The birth date of the pet.',
+      },
+      {
+        name: 'owner_id',
+        type: 'reference',
+        required: true,
+        label: 'Owner Id',
+        reference: 'owners',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'Reference to the owner of this pet.',
+      },
+      {
+        name: 'created_at',
+        type: 'datetime',
+        required: true,
+        label: 'Created At',
+        filterable: false,
+        sortable: true,
+        unique: false,
+        description: 'Timestamp when the patient record was created.',
+      },
+    ],
+  },
+  'appointments': {
+    name: 'Appointment',
+    collection: 'appointments',
+    fields: [
+      {
+        name: 'id',
+        type: 'string',
+        required: true,
+        label: 'Id',
+        filterable: false,
+        sortable: false,
+        unique: false,
+        description: 'Unique identifier for the appointment.',
+      },
+      {
+        name: 'patient_id',
+        type: 'reference',
+        required: true,
+        label: 'Patient Id',
+        reference: 'patients',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'Reference to the patient (pet) for this appointment.',
+      },
+      {
+        name: 'owner_id',
+        type: 'reference',
+        required: true,
+        label: 'Owner Id',
+        reference: 'owners',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'Reference to the owner associated with this appointment.',
+      },
+      {
+        name: 'appointment_date',
+        type: 'datetime',
+        required: true,
+        label: 'Appointment Date',
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The date and time of the appointment.',
+      },
+      {
+        name: 'reason',
+        type: 'string',
+        required: true,
+        label: 'Reason',
+        filterable: true,
+        sortable: false,
+        unique: false,
+        description: 'The reason for the appointment (e.g., check-up, vaccination, emergency).',
+      },
+      {
+        name: 'status',
+        type: 'enum',
+        required: true,
+        label: 'Status',
+        enumValues: ["scheduled", "completed", "cancelled", "no_show"],
+        filterable: true,
+        sortable: true,
+        unique: false,
+        description: 'The current status of the appointment.',
+      },
+      {
+        name: 'notes',
+        type: 'text',
+        required: true,
+        label: 'Notes',
+        filterable: false,
+        sortable: false,
+        unique: false,
+        description: 'Any additional notes or observations for the appointment.',
+      },
+      {
+        name: 'created_at',
+        type: 'datetime',
+        required: true,
+        label: 'Created At',
+        filterable: false,
+        sortable: true,
+        unique: false,
+        description: 'Timestamp when the appointment record was created.',
+      },
+    ],
+  },
+};
+
+const PAGES = [
+  {
+    "id": "dashboard",
+    "label": "Dashboard",
+    "description": "",
+    "layout": "dashboard",
+    "icon": "chart-bar",
+    "data_collections": [],
+    "sections": [
+      {
+        "id": "overview-kpis",
+        "type": "kpi_row",
+        "title": "Overview",
+        "data_source": "",
+        "config": {
+          "metrics": [
+            {
+              "label": "Owner",
+              "data_source": "owners",
+              "aggregation": "count"
+            },
+            {
+              "label": "Patient",
+              "data_source": "patients",
+              "aggregation": "count"
+            },
+            {
+              "label": "Appointment",
+              "data_source": "appointments",
+              "aggregation": "count"
+            }
+          ]
+        },
+        "col_span": 3,
+        "row_span": 1
+      },
+      {
+        "id": "chart-owners-created_at",
+        "type": "chart",
+        "title": "Owner over Time",
+        "data_source": "owners",
+        "config": {
+          "chart_type": "line",
+          "x_field": "created_at",
+          "aggregation": "count"
+        },
+        "col_span": 1,
+        "row_span": 1
+      },
+      {
+        "id": "chart-patients-date_of_birth",
+        "type": "chart",
+        "title": "Patient over Time",
+        "data_source": "patients",
+        "config": {
+          "chart_type": "line",
+          "x_field": "date_of_birth",
+          "aggregation": "count"
+        },
+        "col_span": 1,
+        "row_span": 1
+      },
+      {
+        "id": "chart-appointments-status",
+        "type": "chart",
+        "title": "Appointment by Status",
+        "data_source": "appointments",
+        "config": {
+          "chart_type": "pie",
+          "group_by": "status",
+          "aggregation": "count"
+        },
+        "col_span": 1,
+        "row_span": 1
+      },
+      {
+        "id": "chart-appointments-appointment_date",
+        "type": "chart",
+        "title": "Appointment over Time",
+        "data_source": "appointments",
+        "config": {
+          "chart_type": "line",
+          "x_field": "appointment_date",
+          "aggregation": "count"
+        },
+        "col_span": 1,
+        "row_span": 1
+      }
+    ],
+    "is_default": true
+  },
+  {
+    "id": "owners",
+    "label": "Owner",
+    "description": "",
+    "layout": "single",
+    "icon": "table-cells",
+    "data_collections": [
+      "owners"
+    ],
+    "sections": [
+      {
+        "id": "table-owners",
+        "type": "table",
+        "title": "Owner",
+        "data_source": "owners",
+        "config": {
+          "page_size": 25
+        },
+        "col_span": 1,
+        "row_span": 1
+      }
+    ],
+    "is_default": false
+  },
+  {
+    "id": "patients",
+    "label": "Patient",
+    "description": "",
+    "layout": "single",
+    "icon": "table-cells",
+    "data_collections": [
+      "patients"
+    ],
+    "sections": [
+      {
+        "id": "table-patients",
+        "type": "table",
+        "title": "Patient",
+        "data_source": "patients",
+        "config": {
+          "page_size": 25
+        },
+        "col_span": 1,
+        "row_span": 1
+      }
+    ],
+    "is_default": false
+  },
+  {
+    "id": "appointments",
+    "label": "Appointment",
+    "description": "",
+    "layout": "single",
+    "icon": "table-cells",
+    "data_collections": [
+      "appointments"
+    ],
+    "sections": [
+      {
+        "id": "table-appointments",
+        "type": "table",
+        "title": "Appointment",
+        "data_source": "appointments",
+        "config": {
+          "page_size": 25
+        },
+        "col_span": 1,
+        "row_span": 1
+      }
+    ],
+    "is_default": false
+  }
+];
+
+// Roles permitted per collection for each write operation (spec-driven).
+// null = op not available, [] = unrestricted, [roles] = restricted to roles.
+const ENDPOINT_ROLES = {"owners": {"create": [], "update": [], "delete": []}, "patients": {"create": [], "update": [], "delete": []}, "appointments": {"create": [], "update": [], "delete": []}};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════════════════════════
+let activePage = PAGES.find(p => p.is_default) || PAGES[0];
+let refCache = {};
+// Role of the signed-in user (parsed from the JWT); used for role-aware UI.
+let currentRole = null;
+
+// Returns false only when auth is on and the user's role is explicitly
+// excluded from an operation that has a role restriction.
+function canPerform(collection, op) {
+  if (!AUTH_ENABLED) return true;
+  const perms = ENDPOINT_ROLES[collection];
+  if (!perms) return true;
+  const allowed = perms[op];
+  if (allowed === null || allowed === undefined || allowed.length === 0) return true;
+  return allowed.includes(currentRole);
+}
+
+// Per-table-section state keyed by section id
+const tableState = {};
+
+// Section init registry — each section template registers its init function
+const SECTION_INIT = {};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// m-stash adapter (no backend — sign-in and per-user storage via m-stash)
+// ═══════════════════════════════════════════════════════════════════════════
+const PLACEHOLDER_KEY = 'pk_REPLACE_ME';
+const MSTASH_APP_KEY = "pk_REPLACE_ME";
+const MSTASH_API_URL = "https://m-stash.com";
+const APP_SLUG = "vet-clinic";
+const KEY_STORAGE = 'appspec:' + APP_SLUG + ':mstash-key';
+const URL_STORAGE = 'appspec:' + APP_SLUG + ':mstash-url';
+const LABEL_STORAGE = 'appspec:' + APP_SLUG + ':mstash-label';
+const SAMPLE_STORAGE = 'appspec:' + APP_SLUG + ':mstash-sample';
+const MSTASH_USERNAME_RE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+const MSTASH_SAMPLE = {"appointments": [{"appointment_date": "2024-04-10T10:00:00Z", "created_at": "2024-03-25T15:00:00Z", "id": "appointment_1", "notes": "Client requested early morning slot. Buddy is due for rabies and distemper.", "owner_id": "owner_1", "patient_id": "patient_1", "reason": "Annual check-up and vaccinations", "status": "scheduled"}, {"appointment_date": "2024-03-01T14:30:00Z", "created_at": "2024-02-28T09:00:00Z", "id": "appointment_2", "notes": "Diagnosed with mild gastroenteritis. Prescribed antibiotics and special diet. Whiskers is recovering well.", "owner_id": "owner_2", "patient_id": "patient_2", "reason": "Lethargy and loss of appetite", "status": "completed"}, {"appointment_date": "2024-03-15T11:00:00Z", "created_at": "2024-03-10T16:00:00Z", "id": "appointment_3", "notes": "Owner called to cancel, stated they found an avian specialist closer to home. No reschedule.", "owner_id": "owner_3", "patient_id": "patient_3", "reason": "Wing injury", "status": "cancelled"}, {"appointment_date": "2024-02-25T09:30:00Z", "created_at": "2024-02-20T10:00:00Z", "id": "appointment_4", "notes": "Client did not arrive for appointment. No call or email received. Attempted to reach by phone, no answer.", "owner_id": "owner_4", "patient_id": "patient_4", "reason": "Routine nail trim", "status": "no_show"}, {"appointment_date": "2024-04-20T16:00:00Z", "created_at": "2024-03-30T11:00:00Z", "id": "appointment_5", "notes": "Shadow\u0027s rash has improved, but owner wants a re-check. Advised to continue current medication.", "owner_id": "owner_5", "patient_id": "patient_5", "reason": "Follow-up for skin rash", "status": "scheduled"}], "owners": [{"address": "123 Oak Ave, Anytown, CA 90210", "created_at": "2024-01-10T09:00:00Z", "email": "alice.smith@example.com", "first_name": "Alice", "id": "owner_1", "last_name": "Smith", "phone_number": "555-123-4567"}, {"address": "456 Pine St, Otherville, NY 10001", "created_at": "2024-01-15T10:30:00Z", "email": "bob.johnson@example.com", "first_name": "Bob", "id": "owner_2", "last_name": "Johnson", "phone_number": "555-234-5678"}, {"address": "789 Maple Rd, Somewhere, TX 75001", "created_at": "2024-02-01T11:45:00Z", "email": "charlie.brown@example.com", "first_name": "Charlie", "id": "owner_3", "last_name": "Brown", "phone_number": "555-345-6789"}, {"address": "101 Elm Blvd, Metropolis, IL 60601", "created_at": "2024-02-20T13:00:00Z", "email": "diana.prince@example.com", "first_name": "Diana", "id": "owner_4", "last_name": "Prince", "phone_number": "555-456-7890"}, {"address": "222 Birch Ln, Gotham, NJ 07001", "created_at": "2024-03-05T14:15:00Z", "email": "edward.clark@example.com", "first_name": "Edward", "id": "owner_5", "last_name": "Clark", "phone_number": "555-567-8901"}], "patients": [{"breed": "Golden Retriever", "created_at": "2024-01-10T09:15:00Z", "date_of_birth": "2020-05-10T00:00:00Z", "id": "patient_1", "name": "Buddy", "owner_id": "owner_1", "species": "Dog"}, {"breed": "Siamese", "created_at": "2024-01-15T10:45:00Z", "date_of_birth": "2021-03-22T00:00:00Z", "id": "patient_2", "name": "Whiskers", "owner_id": "owner_2", "species": "Cat"}, {"breed": "Canary", "created_at": "2024-02-01T12:00:00Z", "date_of_birth": "2022-01-01T00:00:00Z", "id": "patient_3", "name": "Tweety", "owner_id": "owner_3", "species": "Bird"}, {"breed": "Dutch", "created_at": "2024-02-20T13:15:00Z", "date_of_birth": "2023-07-15T00:00:00Z", "id": "patient_4", "name": "Hoppy", "owner_id": "owner_4", "species": "Rabbit"}, {"breed": "German Shepherd", "created_at": "2024-03-05T14:30:00Z", "date_of_birth": "2019-11-01T00:00:00Z", "id": "patient_5", "name": "Shadow", "owner_id": "owner_5", "species": "Dog"}]};
+
+let stash = null;
+let mstashReady = false;
+let mstashAuthMode = 'login';
+
+// ── Key / URL resolution ─────────────────────────────────────────────────────
+// Prefer a real baked-in key; otherwise a key the user saved locally; else null
+// (which triggers the one-time setup screen). pk_REPLACE_ME is only a placeholder.
+function _readStore(key) { try { return localStorage.getItem(key); } catch (_e) { return null; } }
+function _writeStore(key, val) { try { localStorage.setItem(key, val); return true; } catch (_e) { return false; } }
+
+function resolveKey() {
+  if (MSTASH_APP_KEY && MSTASH_APP_KEY.startsWith('pk_') && MSTASH_APP_KEY !== PLACEHOLDER_KEY) {
+    return MSTASH_APP_KEY;
+  }
+  const stored = _readStore(KEY_STORAGE);
+  return stored && stored.startsWith('pk_') ? stored : null;
+}
+
+function resolveUrl() {
+  const stored = _readStore(URL_STORAGE);
+  if (stored) return stored.replace(/\/+$/, '');
+  if (MSTASH_API_URL) return MSTASH_API_URL.replace(/\/+$/, '');
+  return 'https://m-stash.com';
+}
+
+function mstashLabel() { return _readStore(LABEL_STORAGE) || ''; }
+function mstashErr(err) {
+  if (!err) return 'Something went wrong.';
+  return (err.body && err.body.error) || err.message || String(err);
+}
+
+// ── Record <-> document mapping ──────────────────────────────────────────────
+// The UI speaks flat documents keyed by `id`; m-stash records nest fields under
+// `data` and identify records by `slug`. We bridge the two here.
+function resourceType(collection) {
+  return (APP_SLUG + '-' + collection).toLowerCase().replace(/_/g, '-');
+}
+
+function genSlug() {
+  return 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+function toDoc(rec) {
+  if (!rec) return rec;
+  const data = (rec.data && typeof rec.data === 'object') ? rec.data : {};
+  const doc = Object.assign({}, data);
+  doc.id = rec.slug;
+  doc._id = rec.slug;
+  if (doc.created_at === undefined && (rec.createdAt || rec.created_at)) {
+    doc.created_at = rec.createdAt || rec.created_at;
+  }
+  return doc;
+}
+
+function toRecord(collection, body, slug) {
+  const data = {};
+  for (const [k, v] of Object.entries(body || {})) {
+    if (k === 'id' || k === '_id') continue;
+    data[k] = v;
+  }
+  const title = String(data.name || data.title || data.username || data.label || slug);
+  return { slug, title, visibility: 'private', data };
+}
+
+async function mstashList(type, skip, limit) {
+  const want = skip + limit;
+  const out = [];
+  let cursor;
+  for (let i = 0; i < 1000; i++) {
+    const pageLimit = Math.max(1, Math.min(100, want - out.length));
+    const res = await stash.me.list(type, cursor ? { limit: pageLimit, cursor } : { limit: pageLimit });
+    const batch = (res && res.data) || [];
+    for (const rec of batch) out.push(rec);
+    cursor = res && res.page && res.page.nextCursor;
+    if (!cursor || batch.length === 0 || out.length >= want) break;
+  }
+  return out.slice(skip, skip + limit).map(toDoc);
+}
+
+// ── The single choke point every page/table/form already calls ───────────────
+async function api(method, path, body) {
+  if (!stash) { mstashShowSetup(); throw new Error('Not connected to m-stash yet.'); }
+  const clean = String(path).replace(/^\//, '');
+  const [rawPath, rawQuery] = clean.split('?');
+  const parts = rawPath.split('/').filter(Boolean);
+  const collection = parts[0];
+  const id = parts.length > 1 ? decodeURIComponent(parts.slice(1).join('/')) : null;
+  const type = resourceType(collection);
+  const qs = new URLSearchParams(rawQuery || '');
+  const skip = parseInt(qs.get('skip') || '0', 10) || 0;
+  const limit = parseInt(qs.get('limit') || '50', 10) || 50;
+  try {
+    if (method === 'GET' && id) {
+      const res = await stash.me.get(type, id);
+      return toDoc(res && res.data);
+    }
+    if (method === 'GET') {
+      return await mstashList(type, skip, limit);
+    }
+    if (method === 'POST') {
+      const slug = genSlug();
+      const res = await stash.me.create(type, toRecord(collection, body, slug));
+      return toDoc((res && res.data) || { slug: slug, data: body });
+    }
+    if (method === 'PATCH' || method === 'PUT') {
+      const res = await stash.me.save(type, id, toRecord(collection, body, id));
+      return toDoc((res && res.data) || { slug: id, data: body });
+    }
+    if (method === 'DELETE') {
+      await stash.me.remove(type, id);
+      return {};
+    }
+    throw new Error('Unsupported operation ' + method);
+  } catch (err) {
+    throw mstashApiError(err);
+  }
+}
+
+function mstashApiError(err) {
+  const status = (err && typeof err.status === 'number') ? err.status : null;
+  const msg = mstashErr(err);
+  if (status === 401) { logout(); return new Error('Your session expired — please sign in again.'); }
+  if (status === 403 || status === 0) { mstashShowSetup(msg); return new Error(msg); }
+  return new Error(msg);
+}
+
+// ── Screens (setup / sign-in / app) ──────────────────────────────────────────
+function mstashHideScreens() {
+  const setup = document.getElementById('mstash-setup');
+  const auth = document.getElementById('mstash-auth');
+  if (setup) setup.classList.add('hidden');
+  if (auth) auth.classList.add('hidden');
+}
+
+function mstashShowSetup(msg) {
+  mstashHideScreens();
+  document.getElementById('app-container').classList.add('hidden');
+  const originEl = document.getElementById('mstash-origin');
+  if (originEl) originEl.textContent = location.origin;
+  const keyInput = document.getElementById('mstash-key-input');
+  const urlInput = document.getElementById('mstash-url-input');
+  if (keyInput) keyInput.value = _readStore(KEY_STORAGE) || '';
+  if (urlInput) urlInput.value = resolveUrl();
+  const err = document.getElementById('mstash-setup-error');
+  if (err) {
+    if (msg) { err.textContent = msg; err.classList.remove('hidden'); }
+    else { err.classList.add('hidden'); }
+  }
+  document.getElementById('mstash-setup').classList.remove('hidden');
+}
+
+function mstashShowAuth(notice) {
+  mstashHideScreens();
+  document.getElementById('app-container').classList.add('hidden');
+  const err = document.getElementById('mstash-auth-error');
+  if (err) {
+    if (notice) { err.textContent = notice; err.classList.remove('hidden'); }
+    else { err.classList.add('hidden'); }
+  }
+  document.getElementById('mstash-auth').classList.remove('hidden');
+}
+
+function mstashEnterApp() {
+  mstashHideScreens();
+  const badge = document.getElementById('user-badge');
+  if (badge) badge.textContent = mstashLabel();
+  document.getElementById('app-container').classList.remove('hidden');
+  initActivePage();
+  mstashMaybeOfferSample();
+}
+
+function logout() {
+  if (stash) { try { stash.logout(); } catch (_e) {} }
+  try { localStorage.removeItem(LABEL_STORAGE); } catch (_e) {}
+  const badge = document.getElementById('user-badge');
+  if (badge) badge.textContent = '';
+  mstashShowAuth();
+}
+
+// ── Embed loading + client construction ──────────────────────────────────────
+let _mstashEmbedPromise = null;
+function loadMstashEmbed(url) {
+  if (window.MStashClient) return Promise.resolve();
+  if (_mstashEmbedPromise) return _mstashEmbedPromise;
+  _mstashEmbedPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = url.replace(/\/+$/, '') + '/mstash-embed.js';
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => {
+      _mstashEmbedPromise = null;
+      reject(new Error('Could not load the m-stash client from ' + s.src + '. Check the API URL.'));
+    };
+    document.head.appendChild(s);
+  });
+  return _mstashEmbedPromise;
+}
+
+async function mstashConnect(key, url) {
+  if (typeof key !== 'string' || !key.startsWith('pk_')) {
+    throw new Error('The app key must start with pk_.');
+  }
+  await loadMstashEmbed(url);
+  if (!window.MStashClient) throw new Error('m-stash client failed to load from ' + url);
+  stash = new window.MStashClient({ apiUrl: url, appKey: key, persist: 'local' });
+  mstashReady = true;
+  if (stash.token) mstashEnterApp();
+  else mstashShowAuth();
+}
+
+// ── Auth form ────────────────────────────────────────────────────────────────
+function mstashSwitchTab(mode) {
+  mstashAuthMode = mode;
+  const signup = mode === 'signup';
+  document.getElementById('mstash-username-row').classList.toggle('hidden', !signup);
+  document.getElementById('mstash-password-hint').classList.toggle('hidden', !signup);
+  document.getElementById('mstash-password').autocomplete = signup ? 'new-password' : 'current-password';
+  document.getElementById('mstash-auth-submit').textContent = signup ? 'Create account' : 'Sign in';
+  const active = 'flex-1 py-2 text-sm font-medium rounded-md bg-indigo-600 text-white';
+  const idle = 'flex-1 py-2 text-sm font-medium rounded-md bg-gray-100 text-gray-600';
+  document.getElementById('mstash-tab-login').className = signup ? idle : active;
+  document.getElementById('mstash-tab-signup').className = signup ? active : idle;
+  document.getElementById('mstash-auth-error').classList.add('hidden');
+}
+
+async function mstashSubmitAuth(e) {
+  e.preventDefault();
+  if (!stash) { mstashShowSetup(); return; }
+  const email = document.getElementById('mstash-email').value.trim();
+  const password = document.getElementById('mstash-password').value;
+  const username = document.getElementById('mstash-username').value.trim().toLowerCase();
+  const errEl = document.getElementById('mstash-auth-error');
+  const fail = (m) => { errEl.textContent = m; errEl.classList.remove('hidden'); };
+
+  if (!email || !email.includes('@')) return fail('Enter a valid email address.');
+  if (mstashAuthMode === 'signup') {
+    if (password.length < 12) return fail('Password must be at least 12 characters.');
+    if (username.length < 3 || username.length > 32 || !MSTASH_USERNAME_RE.test(username)) {
+      return fail('Username must be 3\u201332 lowercase letters or digits, with single - or _ separators.');
+    }
+  } else if (!password) {
+    return fail('Enter your password.');
+  }
+
+  const btn = document.getElementById('mstash-auth-submit');
+  btn.disabled = true;
+  try {
+    let label;
+    if (mstashAuthMode === 'signup') { await stash.signup({ email, password, username }); label = username; }
+    else { await stash.login({ email, password }); label = email; }
+    _writeStore(LABEL_STORAGE, label);
+    document.getElementById('mstash-password').value = '';
+    mstashEnterApp();
+  } catch (err) {
+    fail(mstashErr(err));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── Setup form ───────────────────────────────────────────────────────────────
+async function mstashSubmitSetup(e) {
+  e.preventDefault();
+  const key = document.getElementById('mstash-key-input').value.trim();
+  let url = document.getElementById('mstash-url-input').value.trim();
+  const errEl = document.getElementById('mstash-setup-error');
+  const fail = (m) => { errEl.textContent = m; errEl.classList.remove('hidden'); };
+
+  if (key.startsWith('sk_')) {
+    return fail('That is a secret key. Never use an sk_ key in a browser — paste the publishable pk_ key.');
+  }
+  if (!key.startsWith('pk_')) return fail('The app key must start with pk_.');
+  if (!url) url = 'https://m-stash.com';
+  if (!/^https?:\/\//.test(url)) return fail('The API URL must start with http:// or https://.');
+  url = url.replace(/\/+$/, '');
+
+  if (!_writeStore(KEY_STORAGE, key) || !_writeStore(URL_STORAGE, url)) {
+    return fail('This browser blocked local storage, which m-stash setup needs.');
+  }
+  errEl.classList.add('hidden');
+  const btn = e.target.querySelector('button[type=submit]');
+  if (btn) btn.disabled = true;
+  try {
+    await mstashConnect(key, url);
+  } catch (err) {
+    fail(mstashErr(err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ── Sample data loader (optional) ────────────────────────────────────────────
+function mstashHasSample() {
+  return Object.keys(MSTASH_SAMPLE).some(
+    (k) => Array.isArray(MSTASH_SAMPLE[k]) && MSTASH_SAMPLE[k].length,
+  );
+}
+
+function mstashSampleSlug(doc) {
+  const raw = doc && (doc.id || doc._id);
+  if (raw && /^[A-Za-z0-9._-]{1,128}$/.test(String(raw))) return String(raw);
+  return genSlug();
+}
+
+function mstashMaybeOfferSample() {
+  if (!mstashHasSample()) return;
+  if (_readStore(SAMPLE_STORAGE) === 'done') return;
+  if (document.getElementById('mstash-sample-banner')) return;
+  const bar = document.createElement('div');
+  bar.id = 'mstash-sample-banner';
+  bar.className = 'bg-amber-50 border-b border-amber-200 text-amber-800 text-sm px-4 py-2 flex items-center justify-between gap-3';
+  const label = document.createElement('span');
+  label.textContent = 'Your account is empty. Load sample data to explore the app?';
+  const actions = document.createElement('div');
+  actions.className = 'flex items-center gap-2 shrink-0';
+  const load = document.createElement('button');
+  load.className = 'px-3 py-1 rounded-md bg-amber-600 text-white text-xs font-medium hover:bg-amber-700';
+  load.textContent = 'Load sample data';
+  const dismiss = document.createElement('button');
+  dismiss.className = 'px-2 py-1 text-xs text-amber-700 hover:text-amber-900';
+  dismiss.textContent = 'Dismiss';
+  load.addEventListener('click', () => mstashLoadSample(load, bar));
+  dismiss.addEventListener('click', () => { _writeStore(SAMPLE_STORAGE, 'done'); bar.remove(); });
+  actions.appendChild(load);
+  actions.appendChild(dismiss);
+  bar.appendChild(label);
+  bar.appendChild(actions);
+  const container = document.getElementById('app-container');
+  container.insertBefore(bar, container.firstChild);
+}
+
+async function mstashLoadSample(btn, bar) {
+  btn.disabled = true;
+  btn.textContent = 'Loading\u2026';
+  try {
+    for (const [collection, docs] of Object.entries(MSTASH_SAMPLE)) {
+      if (!Array.isArray(docs)) continue;
+      const type = resourceType(collection);
+      for (const doc of docs) {
+        const slug = mstashSampleSlug(doc);
+        await stash.me.save(type, slug, toRecord(collection, doc, slug));
+      }
+    }
+    _writeStore(SAMPLE_STORAGE, 'done');
+    invalidateCache();
+    bar.remove();
+    if (typeof showToast === 'function') showToast('Sample data loaded');
+    initActivePage();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Load sample data';
+    if (typeof showToast === 'function') showToast(mstashErr(err), 'error');
+  }
+}
+
+// ── Wiring ───────────────────────────────────────────────────────────────────
+let _mstashBound = false;
+function mstashBindUi() {
+  if (_mstashBound) return;
+  _mstashBound = true;
+  const setupForm = document.getElementById('mstash-setup-form');
+  if (setupForm) setupForm.addEventListener('submit', mstashSubmitSetup);
+  const authForm = document.getElementById('mstash-auth-form');
+  if (authForm) authForm.addEventListener('submit', mstashSubmitAuth);
+  const tabLogin = document.getElementById('mstash-tab-login');
+  const tabSignup = document.getElementById('mstash-tab-signup');
+  if (tabLogin) tabLogin.addEventListener('click', () => mstashSwitchTab('login'));
+  if (tabSignup) tabSignup.addEventListener('click', () => mstashSwitchTab('signup'));
+  const reset = document.getElementById('mstash-reset-key');
+  if (reset) reset.addEventListener('click', () => {
+    try { localStorage.removeItem(KEY_STORAGE); } catch (_e) {}
+    mstashShowSetup();
+  });
+}
+
+function mstashInit() {
+  mstashBindUi();
+  const key = resolveKey();
+  if (!key) { mstashShowSetup(); return; }
+  mstashConnect(key, resolveUrl()).catch((err) => mstashShowSetup(mstashErr(err)));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Shared Helpers (backend-agnostic aggregation)
+// ═══════════════════════════════════════════════════════════════════════════
+// Escape untrusted record data before injecting into innerHTML templates.
+function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+// Alias for values placed inside HTML attributes.
+const escapeAttr = escapeHtml;
+
+async function fetchAll(collection) {
+  let all = [], skip = 0;
+  while (true) {
+    const batch = await api('GET', `/${collection}?skip=${skip}&limit=200`);
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    all = all.concat(batch);
+    if (batch.length < 200) break;
+    skip += 200;
+  }
+  return all;
+}
+
+const _fetchCache = {};
+async function fetchAllCached(collection) {
+  if (!_fetchCache[collection]) {
+    _fetchCache[collection] = fetchAll(collection).catch(err => {
+      delete _fetchCache[collection];
+      throw err;
+    });
+  }
+  return _fetchCache[collection];
+}
+function invalidateCache(collection) {
+  if (collection) delete _fetchCache[collection];
+  else Object.keys(_fetchCache).forEach(k => delete _fetchCache[k]);
+}
+
+function groupBy(data, field) {
+  const groups = {};
+  for (const d of data) {
+    const key = d[field] ?? '(empty)';
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(d);
+  }
+  return groups;
+}
+
+function aggregate(data, field, op) {
+  if (!data.length) return 0;
+  if (op === 'count') return data.length;
+  const vals = data.map(d => Number(d[field])).filter(v => !isNaN(v));
+  if (!vals.length) return 0;
+  if (op === 'sum') return vals.reduce((a, b) => a + b, 0);
+  if (op === 'avg') return vals.reduce((a, b) => a + b, 0) / vals.length;
+  if (op === 'min') return Math.min(...vals);
+  if (op === 'max') return Math.max(...vals);
+  return vals.length;
+}
+
+function timeSeriesBucket(data, dateField, granularity) {
+  const buckets = {};
+  for (const d of data) {
+    if (!d[dateField]) continue;
+    const dt = new Date(d[dateField]);
+    let key;
+    if (granularity === 'day') key = dt.toISOString().slice(0, 10);
+    else if (granularity === 'month') key = dt.toISOString().slice(0, 7);
+    else key = `${dt.getFullYear()}-W${String(Math.ceil((dt.getDate()) / 7)).padStart(2, '0')}`;
+    if (!buckets[key]) buckets[key] = [];
+    buckets[key].push(d);
+  }
+  return buckets;
+}
+
+const CHART_COLORS = ['#6366f1','#f59e0b','#10b981','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316','#06b6d4','#84cc16'];
+
+async function resolveRef(collection, id) {
+  if (!id || typeof id !== 'string' || id.length < 12) return id;
+  const cacheKey = `${collection}:${id}`;
+  if (refCache[cacheKey]) return refCache[cacheKey];
+  try {
+    const doc = await api('GET', `/${collection}/${id}`);
+    const label = doc.name || doc.title || doc.username || doc.label || id;
+    refCache[cacheKey] = label;
+    return label;
+  } catch { refCache[cacheKey] = id; return id; }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Page Navigation
+// ═══════════════════════════════════════════════════════════════════════════
+function switchPage(pageId, updateHash) {
+  document.querySelectorAll('.page-container').forEach(el => el.classList.add('hidden'));
+  const target = document.getElementById('page-' + pageId);
+  if (target) target.classList.remove('hidden');
+
+  document.querySelectorAll('.page-tab').forEach(btn => {
+    const active = btn.dataset.page === pageId;
+    btn.classList.toggle('border-indigo-500', active);
+    btn.classList.toggle('text-indigo-600', active);
+    btn.classList.toggle('border-transparent', !active);
+    btn.classList.toggle('text-gray-500', !active);
+  });
+
+  activePage = PAGES.find(p => p.id === pageId) || PAGES[0];
+  if (updateHash !== false) history.replaceState(null, '', '#' + pageId);
+  invalidateCache();
+  initActivePage();
+}
+
+window.addEventListener('hashchange', () => {
+  const id = window.location.hash.slice(1);
+  if (id && PAGES.find(p => p.id === id)) switchPage(id, false);
+});
+
+function initActivePage() {
+  if (!activePage) return;
+  requestAnimationFrame(() => {
+    for (const section of activePage.sections) {
+      if (SECTION_INIT[section.id]) {
+        SECTION_INIT[section.id]();
+      }
+    }
+  });
+}
+
+function refreshDependentSections(collection) {
+  for (const page of PAGES) {
+    for (const sec of (page.sections || [])) {
+      const ds = sec.data_source || '';
+      const metricSources = ((sec.config || {}).metrics || []).map(m => m.data_source).filter(Boolean);
+      if (ds === collection || metricSources.includes(collection)) {
+        if (SECTION_INIT[sec.id]) SECTION_INIT[sec.id]();
+      }
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Table Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+function getTableState(sectionId) {
+  if (!tableState[sectionId]) {
+    const sec = findSection(sectionId);
+    tableState[sectionId] = {
+      collection: sec ? sec.data_source : '',
+      data: [],
+      skip: 0,
+      pageSize: (sec && sec.config && sec.config.page_size) || PAGE_SIZE,
+      sortField: (sec && sec.config && sec.config.default_sort) || null,
+      sortDir: 1,
+      filters: {},
+      editingId: null,
+      deletingId: null,
+    };
+  }
+  return tableState[sectionId];
+}
+
+function findSection(sectionId) {
+  for (const p of PAGES) {
+    for (const s of p.sections) {
+      if (s.id === sectionId) return s;
+    }
+  }
+  return null;
+}
+
+function tableRefresh(sectionId) { loadTableData(sectionId); }
+function tablePrev(sectionId) { const s = getTableState(sectionId); s.skip = Math.max(0, s.skip - s.pageSize); loadTableData(sectionId); }
+function tableNext(sectionId) { const s = getTableState(sectionId); s.skip += s.pageSize; loadTableData(sectionId); }
+
+async function loadTableData(sectionId) {
+  const st = getTableState(sectionId);
+  const entity = ENTITIES[st.collection];
+  if (!entity) return;
+
+  const loader = document.getElementById('loading-' + sectionId);
+  if (loader) loader.classList.remove('hidden');
+
+  try {
+    let data = await api('GET', `/${st.collection}?skip=${st.skip}&limit=${st.pageSize}`);
+    if (!Array.isArray(data)) data = [];
+
+    for (const [field, value] of Object.entries(st.filters)) {
+      if (value) data = data.filter(d => String(d[field]) === value);
+    }
+    if (st.sortField) {
+      data.sort((a, b) => {
+        const va = a[st.sortField] ?? '', vb = b[st.sortField] ?? '';
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * st.sortDir;
+        return String(va).localeCompare(String(vb)) * st.sortDir;
+      });
+    }
+
+    st.data = data;
+    await renderTableSection(sectionId, entity, data);
+    renderTableFilters(sectionId, entity);
+    renderTablePagination(sectionId, data.length);
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    if (loader) loader.classList.add('hidden');
+  }
+}
+
+async function renderTableSection(sectionId, entity, data) {
+  const head = document.getElementById('thead-' + sectionId);
+  const body = document.getElementById('tbody-' + sectionId);
+  const empty = document.getElementById('empty-' + sectionId);
+  if (!head || !body) return;
+
+  const st = getTableState(sectionId);
+  const sec = findSection(sectionId);
+  const configCols = sec && sec.config && sec.config.columns;
+  const visibleFields = entity.fields.filter(f => {
+    if (f.type === 'text') return false;
+    if (configCols && configCols.length) return configCols.includes(f.name);
+    return true;
+  });
+
+  head.innerHTML = `<tr>
+    ${visibleFields.map(f => `
+      <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider
+                 ${f.sortable ? 'cursor-pointer hover:text-gray-700 select-none' : ''}"
+          ${f.sortable ? `data-action="tableToggleSort" data-section="${sectionId}" data-field="${f.name}"` : ''}>
+        ${f.label}
+        ${f.sortable ? `<span class="ml-1 text-indigo-400">${st.sortField === f.name ? (st.sortDir === 1 ? '↑' : '↓') : '⇅'}</span>` : ''}
+      </th>`).join('')}
+    <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider w-24">Actions</th>
+  </tr>`;
+
+  if (!data.length) {
+    body.innerHTML = '';
+    if (empty) empty.classList.remove('hidden');
+    return;
+  }
+  if (empty) empty.classList.add('hidden');
+
+  const refFields = visibleFields.filter(f => f.type === 'reference' && f.reference);
+  if (refFields.length) {
+    const promises = [];
+    for (const doc of data) {
+      for (const f of refFields) {
+        if (doc[f.name]) promises.push(resolveRef(f.reference, doc[f.name]));
+      }
+    }
+    await Promise.allSettled(promises);
+  }
+
+  const canEdit = canPerform(st.collection, 'update');
+  const canDelete = canPerform(st.collection, 'delete');
+  const hasActions = canEdit || canDelete;
+  body.innerHTML = data.map(doc => {
+    const id = doc._id || doc.id;
+    const actions = hasActions
+      ? `${canEdit ? `<button data-action="tableOpenEdit" data-section="${escapeAttr(sectionId)}" data-id="${escapeAttr(id)}" class="text-indigo-600 hover:text-indigo-800 mr-2">Edit</button>` : ''}`
+        + `${canDelete ? `<button data-action="tableOpenDelete" data-section="${escapeAttr(sectionId)}" data-id="${escapeAttr(id)}" class="text-red-500 hover:text-red-700">Del</button>` : ''}`
+      : '<span class="text-gray-300">—</span>';
+    return `<tr class="hover:bg-gray-50 transition-colors">
+      ${visibleFields.map(f => `<td class="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">${formatCell(doc[f.name], f)}</td>`).join('')}
+      <td class="px-4 py-3 text-sm text-right whitespace-nowrap">${actions}</td>
+    </tr>`;
+  }).join('');
+
+  // Role-aware: hide the "New" control when the user cannot create.
+  const createBtn = document.getElementById('create-btn-' + sectionId);
+  if (createBtn) createBtn.classList.toggle('hidden', !canPerform(st.collection, 'create'));
+}
+
+function formatCell(value, field) {
+  if (value === null || value === undefined) return '<span class="text-gray-300">—</span>';
+  if (field.type === 'reference' && field.reference) {
+    const label = refCache[`${field.reference}:${value}`] || value;
+    return `<span class="text-indigo-600" title="${escapeAttr(value)}">${escapeHtml(label)}</span>`;
+  }
+  if (field.type === 'boolean') return value
+    ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Yes</span>'
+    : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">No</span>';
+  if (field.type === 'enum') return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">${escapeHtml(value)}</span>`;
+  if (field.type === 'datetime') {
+    try { return escapeHtml(new Date(value).toLocaleDateString()); } catch { return escapeHtml(value); }
+  }
+  if (field.type === 'float' || field.type === 'integer') return `<span class="font-mono">${escapeHtml(value)}</span>`;
+  if (typeof value === 'string' && value.length > 60) return escapeHtml(value.slice(0, 57)) + '…';
+  return escapeHtml(value);
+}
+
+function renderTableFilters(sectionId, entity) {
+  const bar = document.getElementById('filters-' + sectionId);
+  if (!bar) return;
+  const st = getTableState(sectionId);
+  const filterFields = entity.fields.filter(f => f.filterable && f.enumValues);
+  if (!filterFields.length) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
+  bar.classList.remove('hidden');
+  bar.innerHTML = filterFields.map(f => `
+    <div class="flex items-center gap-2">
+      <label class="text-xs font-medium text-gray-500 uppercase">${f.label}</label>
+      <select data-action="tableSetFilter" data-section="${sectionId}" data-field="${f.name}"
+              class="text-sm border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 py-1 px-2">
+        <option value="">All</option>
+        ${f.enumValues.map(v => `<option value="${escapeAttr(v)}" ${st.filters[f.name] === v ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}
+      </select>
+    </div>`).join('');
+}
+
+function renderTablePagination(sectionId, count) {
+  const pag = document.getElementById('pag-' + sectionId);
+  if (!pag) return;
+  const st = getTableState(sectionId);
+  const noPag = st.skip === 0 && count < st.pageSize;
+  pag.style.display = noPag ? 'none' : 'flex';
+  pag.querySelector('.tbl-prev').disabled = st.skip === 0;
+  pag.querySelector('.tbl-next').disabled = count < st.pageSize;
+  const page = Math.floor(st.skip / st.pageSize) + 1;
+  pag.querySelector('.tbl-page-info').textContent = `Page ${page}`;
+}
+
+function tableToggleSort(sectionId, field) {
+  const st = getTableState(sectionId);
+  if (st.sortField === field) st.sortDir *= -1;
+  else { st.sortField = field; st.sortDir = 1; }
+  loadTableData(sectionId);
+}
+
+function tableSetFilter(sectionId, field, value) {
+  const st = getTableState(sectionId);
+  if (value) st.filters[field] = value;
+  else delete st.filters[field];
+  st.skip = 0;
+  loadTableData(sectionId);
+}
+
+// ── Table CRUD modals ───────────────────────────────────────────
+let activeTableSection = null;
+
+function tableOpenCreate(sectionId) {
+  activeTableSection = sectionId;
+  const st = getTableState(sectionId);
+  const entity = ENTITIES[st.collection];
+  st.editingId = null;
+  document.getElementById('modal-title').textContent = `New ${entity.name}`;
+  renderForm(entity);
+  document.getElementById('modal').classList.remove('hidden');
+}
+
+function tableOpenEdit(sectionId, id) {
+  activeTableSection = sectionId;
+  const st = getTableState(sectionId);
+  const entity = ENTITIES[st.collection];
+  const doc = st.data.find(d => (d._id || d.id) === id);
+  if (!doc) return;
+  st.editingId = id;
+  document.getElementById('modal-title').textContent = `Edit ${entity.name}`;
+  renderForm(entity, doc);
+  document.getElementById('modal').classList.remove('hidden');
+}
+
+function tableOpenDelete(sectionId, id) {
+  activeTableSection = sectionId;
+  getTableState(sectionId).deletingId = id;
+  document.getElementById('delete-modal').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.add('hidden');
+  if (activeTableSection) getTableState(activeTableSection).editingId = null;
+}
+
+function closeDeleteModal() {
+  document.getElementById('delete-modal').classList.add('hidden');
+  if (activeTableSection) getTableState(activeTableSection).deletingId = null;
+}
+
+async function handleSubmit(e) {
+  e.preventDefault();
+  if (!activeTableSection) return;
+  const st = getTableState(activeTableSection);
+  const entity = ENTITIES[st.collection];
+  const formData = collectFormData(entity);
+  try {
+    if (st.editingId) {
+      await api('PATCH', `/${st.collection}/${st.editingId}`, formData);
+      showToast(`${entity.name} updated`);
+    } else {
+      await api('POST', `/${st.collection}`, formData);
+      showToast(`${entity.name} created`);
+    }
+    closeModal();
+    invalidateCache(st.collection);
+    loadTableData(activeTableSection);
+    refreshDependentSections(st.collection);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function confirmDelete() {
+  if (!activeTableSection) return;
+  const st = getTableState(activeTableSection);
+  if (!st.deletingId) return;
+  const entity = ENTITIES[st.collection];
+  try {
+    await api('DELETE', `/${st.collection}/${st.deletingId}`);
+    showToast(`${entity.name} deleted`);
+    closeDeleteModal();
+    invalidateCache(st.collection);
+    loadTableData(activeTableSection);
+    refreshDependentSections(st.collection);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Form Rendering (shared by table + form sections)
+// ═══════════════════════════════════════════════════════════════════════════
+function renderForm(entity, doc, containerId) {
+  const container = document.getElementById(containerId || 'form-fields');
+  if (!container) return;
+  container.innerHTML = entity.fields.map(f => {
+    const val = doc ? (doc[f.name] ?? '') : '';
+    const req = f.required ? 'required' : '';
+    const id = `field-${f.name}`;
+    let input = '';
+    switch (f.type) {
+      case 'reference':
+        input = `<select id="${id}" name="${f.name}" ${req}
+                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+                   <option value="">Loading...</option>
+                 </select>`;
+        if (f.reference) {
+          (async () => {
+            try {
+              const items = await api('GET', '/' + f.reference + '?skip=0&limit=200');
+              const sel = document.getElementById(id);
+              if (!sel) return;
+              const displayField = items.length ? Object.keys(items[0]).find(k => k !== '_id' && k !== 'id' && typeof items[0][k] === 'string') || '_id' : '_id';
+              sel.innerHTML = '<option value="">Select...</option>' +
+                items.map(item => {
+                  const itemId = item._id || item.id;
+                  const label = item[displayField] || item.name || itemId;
+                  return `<option value="${escapeAttr(itemId)}" ${String(val) === String(itemId) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                }).join('');
+            } catch(e) {
+              const sel = document.getElementById(id);
+              if (sel) sel.innerHTML = `<option value="">Error loading</option>`;
+            }
+          })();
+        }
+        break;
+      case 'enum':
+        input = `<select id="${id}" name="${f.name}" ${req}
+                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">
+                   <option value="">Select...</option>
+                   ${(f.enumValues||[]).map(v => `<option value="${escapeAttr(v)}" ${val === v ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}
+                 </select>`;
+        break;
+      case 'boolean':
+        input = `<div class="mt-2"><label class="inline-flex items-center gap-2">
+                   <input type="checkbox" id="${id}" name="${f.name}" ${val ? 'checked' : ''}
+                     class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                   <span class="text-sm text-gray-600">Enabled</span></label></div>`;
+        break;
+      case 'integer': case 'float':
+        input = `<input type="number" id="${id}" name="${f.name}" value="${escapeAttr(val)}" ${req}
+                   ${f.type === 'float' ? 'step="any"' : 'step="1"'}
+                   ${f.min !== undefined ? `min="${escapeAttr(f.min)}"` : ''} ${f.max !== undefined ? `max="${escapeAttr(f.max)}"` : ''}
+                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">`;
+        break;
+      case 'datetime':
+        const dtVal = val ? new Date(val).toISOString().slice(0, 16) : '';
+        input = `<input type="datetime-local" id="${id}" name="${f.name}" value="${escapeAttr(dtVal)}" ${req}
+                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">`;
+        break;
+      case 'email':
+        input = `<input type="email" id="${id}" name="${f.name}" value="${escapeAttr(val)}" ${req}
+                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">`;
+        break;
+      case 'text':
+        input = `<textarea id="${id}" name="${f.name}" rows="3" ${req}
+                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">${escapeHtml(val)}</textarea>`;
+        break;
+      default:
+        input = `<input type="text" id="${id}" name="${f.name}" value="${escapeAttr(val)}" ${req}
+                   ${f.maxLength ? `maxlength="${escapeAttr(f.maxLength)}"` : ''}
+                   class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm py-2 px-3 border">`;
+    }
+    return `<div>
+      <label for="${id}" class="block text-sm font-medium text-gray-700">${escapeHtml(f.label)}${f.required ? ' <span class="text-red-400">*</span>' : ''}</label>
+      ${input}
+      ${f.description ? `<p class="mt-1 text-xs text-gray-400">${escapeHtml(f.description)}</p>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function collectFormData(entity) {
+  const formData = {};
+  entity.fields.forEach(f => {
+    const el = document.getElementById(`field-${f.name}`);
+    if (!el) return;
+    if (f.type === 'boolean') formData[f.name] = el.checked;
+    else if (f.type === 'integer') formData[f.name] = el.value ? parseInt(el.value, 10) : null;
+    else if (f.type === 'float') formData[f.name] = el.value ? parseFloat(el.value) : null;
+    else if (f.type === 'datetime') formData[f.name] = el.value ? new Date(el.value).toISOString() : null;
+    else formData[f.name] = el.value || null;
+    if (formData[f.name] === null && !f.required) delete formData[f.name];
+  });
+  return formData;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Form Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+async function sectionFormSubmit(e, sectionId) {
+  e.preventDefault();
+  const sec = findSection(sectionId);
+  if (!sec || !sec.data_source) return;
+  const entity = ENTITIES[sec.data_source];
+  if (!entity) return;
+  const formData = collectFormData(entity);
+  try {
+    await api('POST', `/${sec.data_source}`, formData);
+    showToast(`${entity.name} created`);
+    e.target.reset();
+    invalidateCache(sec.data_source);
+    refreshDependentSections(sec.data_source);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// KPI Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+async function initKPI(sectionId) {
+  const sec = findSection(sectionId);
+  if (!sec || !sec.config || !sec.config.metrics) return;
+  const metrics = sec.config.metrics;
+  for (let i = 0; i < metrics.length; i++) {
+    const m = metrics[i];
+    const el = document.getElementById(`kpi-${sectionId}-${i}`);
+    if (!el) continue;
+    try {
+      const ds = m.data_source || sec.data_source;
+      if (!ds) { el.textContent = '—'; continue; }
+      const data = await fetchAllCached(ds);
+      const val = aggregate(data, m.field || '', m.aggregation || 'count');
+      el.innerHTML = `<span class="text-2xl font-bold text-gray-900">${typeof val === 'number' ? val.toLocaleString() : val}</span>`;
+    } catch { el.innerHTML = '<span class="text-sm text-red-500">err</span>'; }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Chart Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+const chartInstances = {};
+
+async function initChart(sectionId) {
+  const sec = findSection(sectionId);
+  if (!sec || !sec.data_source) return;
+  const cfg = sec.config || {};
+  const canvas = document.getElementById('canvas-' + sectionId);
+  if (!canvas) return;
+
+  try {
+    const data = await fetchAllCached(sec.data_source);
+    const chartType = cfg.chart_type || 'bar';
+    const skeleton = document.getElementById('skeleton-' + sectionId);
+    if (skeleton) skeleton.remove();
+
+    if (chartInstances[sectionId]) chartInstances[sectionId].destroy();
+
+    if (!data.length) {
+      canvas.parentElement.innerHTML = '<div class="flex items-center justify-center h-full text-sm text-gray-400">'
+        + '<svg class="w-5 h-5 mr-2 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 3v18h18"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16l4-4 4 4 4-6"/></svg>'
+        + 'No data yet</div>';
+      return;
+    }
+
+    let groupField = cfg.group_by;
+    if (!groupField && !cfg.x_field) {
+      const entity = ENTITIES[sec.data_source];
+      if (entity) {
+        const enumF = entity.fields.find(f => f.enumValues && f.enumValues.length);
+        if (enumF) groupField = enumF.name;
+      }
+    }
+
+    if (groupField) {
+      const grouped = groupBy(data, groupField);
+      const labels = Object.keys(grouped);
+      const values = labels.map(l => {
+        if (cfg.aggregation === 'count') return grouped[l].length;
+        return aggregate(grouped[l], cfg.y_field || '', cfg.aggregation || 'count');
+      });
+      chartInstances[sectionId] = new Chart(canvas, {
+        type: chartType === 'area' ? 'line' : chartType,
+        data: {
+          labels,
+          datasets: [{
+            label: sec.title || sec.data_source,
+            data: values,
+            backgroundColor: CHART_COLORS.slice(0, labels.length),
+            borderColor: chartType === 'line' || chartType === 'area' ? CHART_COLORS[0] : CHART_COLORS.slice(0, labels.length),
+            fill: chartType === 'area',
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: chartType === 'pie' || chartType === 'doughnut' } } },
+      });
+    } else if (cfg.x_field) {
+      const buckets = timeSeriesBucket(data, cfg.x_field, 'day');
+      const labels = Object.keys(buckets).sort();
+      const values = labels.map(l => {
+        if (cfg.aggregation === 'count') return buckets[l].length;
+        return aggregate(buckets[l], cfg.y_field || '', cfg.aggregation || 'count');
+      });
+      chartInstances[sectionId] = new Chart(canvas, {
+        type: chartType === 'area' ? 'line' : (chartType || 'line'),
+        data: {
+          labels,
+          datasets: [{
+            label: sec.title || sec.data_source,
+            data: values,
+            borderColor: CHART_COLORS[0],
+            backgroundColor: CHART_COLORS[0] + '33',
+            fill: chartType === 'area',
+            tension: 0.3,
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+      });
+    } else {
+      canvas.parentElement.innerHTML = '<div class="flex items-center justify-center h-full text-sm text-gray-400">No chart configuration available</div>';
+    }
+  } catch (err) {
+    console.error('Chart init error:', err);
+    const skeleton = document.getElementById('skeleton-' + sectionId);
+    if (skeleton) skeleton.remove();
+    const cv = document.getElementById('canvas-' + sectionId);
+    if (cv) cv.parentElement.innerHTML = '<div class="flex items-center justify-center h-full text-sm text-gray-400">Unable to load chart data</div>';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Card Grid Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+async function initCardGrid(sectionId) {
+  const sec = findSection(sectionId);
+  if (!sec || !sec.data_source) return;
+  const entity = ENTITIES[sec.data_source];
+  if (!entity) return;
+  const cfg = sec.config || {};
+
+  const container = document.getElementById('cards-' + sectionId);
+  const emptyEl = document.getElementById('cards-empty-' + sectionId);
+  if (!container) return;
+
+  try {
+    const data = await fetchAllCached(sec.data_source);
+    if (!data.length) {
+      container.innerHTML = '';
+      if (emptyEl) emptyEl.classList.remove('hidden');
+      return;
+    }
+    if (emptyEl) emptyEl.classList.add('hidden');
+
+    const titleField = cfg.title_field || entity.fields.find(f => f.type === 'string' && f.name.match(/name|title/i))?.name || entity.fields[0]?.name || '';
+    const subtitleField = cfg.subtitle_field || '';
+    const badgeField = cfg.badge_field || entity.fields.find(f => f.type === 'enum')?.name || '';
+
+    container.innerHTML = data.map(doc => {
+      const title = doc[titleField] || '(untitled)';
+      const subtitle = subtitleField ? (doc[subtitleField] || '') : '';
+      const badge = badgeField ? (doc[badgeField] || '') : '';
+      return `<div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 hover:shadow-md transition-shadow">
+        ${badge ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 mb-2">${escapeHtml(badge)}</span>` : ''}
+        <h4 class="text-sm font-semibold text-gray-900">${escapeHtml(title)}</h4>
+        ${subtitle ? `<p class="text-xs text-gray-500 mt-1">${escapeHtml(subtitle)}</p>` : ''}
+      </div>`;
+    }).join('');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function cardGridRefresh(sectionId) { initCardGrid(sectionId); }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Detail Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+async function initDetail(sectionId) {
+  const sec = findSection(sectionId);
+  if (!sec || !sec.data_source) return;
+  const entity = ENTITIES[sec.data_source];
+  if (!entity) return;
+  const cfg = sec.config || {};
+
+  const container = document.getElementById('detail-fields-' + sectionId);
+  const emptyEl = document.getElementById('detail-empty-' + sectionId);
+  if (!container) return;
+
+  try {
+    const data = await api('GET', `/${sec.data_source}?skip=0&limit=1`);
+    const doc = Array.isArray(data) ? data[0] : data;
+    if (!doc) { if (emptyEl) emptyEl.classList.remove('hidden'); return; }
+    if (emptyEl) emptyEl.classList.add('hidden');
+
+    const fields = (cfg.fields && cfg.fields.length) ? entity.fields.filter(f => cfg.fields.includes(f.name)) : entity.fields;
+    container.innerHTML = fields.map(f => `
+      <div class="py-3 flex justify-between gap-4">
+        <dt class="text-sm font-medium text-gray-500">${f.label}</dt>
+        <dd class="text-sm text-gray-900">${formatCell(doc[f.name], f)}</dd>
+      </div>`).join('');
+
+    if (cfg.title_field && doc[cfg.title_field]) {
+      const titleEl = document.getElementById('detail-title-' + sectionId);
+      if (titleEl) titleEl.textContent = doc[cfg.title_field];
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// List Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+async function initList(sectionId) {
+  const sec = findSection(sectionId);
+  if (!sec || !sec.data_source) return;
+  const entity = ENTITIES[sec.data_source];
+  if (!entity) return;
+
+  const container = document.getElementById('list-items-' + sectionId);
+  const emptyEl = document.getElementById('list-empty-' + sectionId);
+  if (!container) return;
+
+  try {
+    const data = await api('GET', `/${sec.data_source}?skip=0&limit=50`);
+    if (!Array.isArray(data) || !data.length) {
+      container.innerHTML = '';
+      if (emptyEl) emptyEl.classList.remove('hidden');
+      return;
+    }
+    if (emptyEl) emptyEl.classList.add('hidden');
+
+    const titleField = entity.fields.find(f => f.type === 'string' && f.name.match(/name|title/i))?.name || entity.fields[0]?.name || '';
+    const dateField = entity.fields.find(f => f.type === 'datetime')?.name || '';
+
+    container.innerHTML = data.map(doc => {
+      const title = doc[titleField] || '(untitled)';
+      const date = dateField && doc[dateField] ? new Date(doc[dateField]).toLocaleDateString() : '';
+      return `<li class="px-4 py-3 flex items-center justify-between">
+        <span class="text-sm text-gray-900">${escapeHtml(title)}</span>
+        ${date ? `<span class="text-xs text-gray-400">${escapeHtml(date)}</span>` : ''}
+      </li>`;
+    }).join('');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function listRefresh(sectionId) { initList(sectionId); }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Markdown Section Logic (tiny, XSS-safe subset renderer)
+// ═══════════════════════════════════════════════════════════════════════════
+function renderMarkdown(src) {
+  const escaped = escapeHtml(src || '');
+  const inline = (s) => s
+    .replace(/`([^`]+)`/g, '<code class="px-1 bg-gray-100 rounded">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener" class="text-indigo-600 underline">$1</a>');
+  let html = '', inList = false;
+  for (const line of escaped.split(/\r?\n/)) {
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    const item = line.match(/^\s*[-*]\s+(.*)$/);
+    if (heading) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`;
+    } else if (item) {
+      if (!inList) { html += '<ul class="list-disc ml-5">'; inList = true; }
+      html += `<li>${inline(item[1])}</li>`;
+    } else if (line.trim() === '') {
+      if (inList) { html += '</ul>'; inList = false; }
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<p>${inline(line)}</p>`;
+    }
+  }
+  if (inList) html += '</ul>';
+  return html;
+}
+
+function initMarkdown(sectionId) {
+  const sec = findSection(sectionId);
+  const el = document.getElementById('md-' + sectionId);
+  if (!sec || !el) return;
+  el.innerHTML = renderMarkdown((sec.config && sec.config.content) || '');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Map Section Logic (geo_point visualization; Leaflet when available)
+// ═══════════════════════════════════════════════════════════════════════════
+async function initMap(sectionId) {
+  const sec = findSection(sectionId);
+  if (!sec || !sec.data_source) return;
+  const entity = ENTITIES[sec.data_source];
+  const container = document.getElementById('map-' + sectionId);
+  if (!entity || !container) return;
+
+  const geoField = (sec.config && sec.config.geo_field)
+    || (entity.fields.find(f => f.type === 'geo_point') || {}).name;
+  if (!geoField) {
+    container.innerHTML = '<p class="flex items-center justify-center h-full text-sm text-gray-400">No geo_point field configured.</p>';
+    return;
+  }
+
+  const data = await fetchAllCached(sec.data_source);
+  const titleField = (entity.fields.find(f => f.type === 'string') || {}).name || '';
+  const points = [];
+  for (const d of data) {
+    const g = d[geoField];
+    if (g && Array.isArray(g.coordinates) && g.coordinates.length === 2) {
+      points.push({ lng: Number(g.coordinates[0]), lat: Number(g.coordinates[1]), label: d[titleField] || '' });
+    }
+  }
+
+  if (typeof L !== 'undefined') {
+    container.innerHTML = '';
+    const map = L.map(container);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors', maxZoom: 19,
+    }).addTo(map);
+    if (points.length) {
+      const bounds = [];
+      for (const p of points) {
+        const marker = L.marker([p.lat, p.lng]).addTo(map);
+        if (p.label) marker.bindPopup(escapeHtml(p.label));
+        bounds.push([p.lat, p.lng]);
+      }
+      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+    } else {
+      map.setView([0, 0], 1);
+    }
+    setTimeout(() => map.invalidateSize(), 50);
+  } else {
+    container.style.height = 'auto';
+    container.innerHTML = points.length
+      ? '<ul class="divide-y divide-gray-100 text-sm">' + points.map(p =>
+          `<li class="px-4 py-2 flex items-center justify-between">
+             <span class="text-gray-800">${escapeHtml(p.label || '(point)')}</span>
+             <a class="text-indigo-600 underline" target="_blank" rel="noopener"
+                href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(p.lat)}&mlon=${encodeURIComponent(p.lng)}">${escapeHtml(p.lat)}, ${escapeHtml(p.lng)}</a>
+           </li>`).join('') + '</ul>'
+      : '<p class="flex items-center justify-center h-full text-sm text-gray-400">No locations to display.</p>';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Calendar Section Logic
+// ═══════════════════════════════════════════════════════════════════════════
+async function initCalendar(sectionId) {
+  const sec = findSection(sectionId);
+  if (!sec || !sec.data_source) return;
+  const entity = ENTITIES[sec.data_source];
+  if (!entity) return;
+
+  const container = document.getElementById('calendar-' + sectionId);
+  const emptyEl = document.getElementById('calendar-empty-' + sectionId);
+  if (!container) return;
+
+  const dateField = (sec.config && sec.config.date_field) || entity.fields.find(f => f.type === 'datetime')?.name || '';
+  if (!dateField) { container.innerHTML = '<p class="text-sm text-gray-400">No date field configured.</p>'; return; }
+
+  try {
+    const data = await fetchAllCached(sec.data_source);
+    if (!data.length) { if (emptyEl) emptyEl.classList.remove('hidden'); return; }
+    if (emptyEl) emptyEl.classList.add('hidden');
+
+    const buckets = timeSeriesBucket(data, dateField, 'day');
+    const titleField = entity.fields.find(f => f.type === 'string' && f.name.match(/name|title/i))?.name || entity.fields[0]?.name || '';
+    const sorted = Object.keys(buckets).sort().reverse();
+
+    container.innerHTML = sorted.slice(0, 30).map(day => `
+      <div class="border-b border-gray-100 pb-2">
+        <p class="text-xs font-medium text-gray-500 mb-1">${escapeHtml(day)}</p>
+        ${buckets[day].map(d => `<p class="text-sm text-gray-800 ml-2">${escapeHtml(d[titleField] || '(item)')}</p>`).join('')}
+      </div>`).join('');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Section Init Registration (with error boundaries)
+// ═══════════════════════════════════════════════════════════════════════════
+function wrapInit(sectionId, fn) {
+  SECTION_INIT[sectionId] = async () => {
+    try { await fn(); }
+    catch (err) {
+      const el = document.getElementById('section-' + sectionId);
+      if (el) {
+        el.innerHTML = `<div class="p-4 bg-red-50 border border-red-200 rounded-lg">
+          <p class="text-sm font-medium text-red-800">Failed to load section</p>
+          <p class="text-xs text-red-600 mt-1">${err.message}</p>
+          <button data-action="retrySection" data-section="${sectionId}" class="mt-2 text-xs text-red-700 underline">Retry</button>
+        </div>`;
+      }
+    }
+  };
+}
+
+(function registerSections() {
+  for (const page of PAGES) {
+    for (const sec of page.sections) {
+      switch (sec.type) {
+        case 'table':
+          wrapInit(sec.id, () => loadTableData(sec.id));
+          break;
+        case 'kpi_row':
+          wrapInit(sec.id, () => initKPI(sec.id));
+          break;
+        case 'chart':
+          wrapInit(sec.id, () => initChart(sec.id));
+          break;
+        case 'card_grid':
+          wrapInit(sec.id, () => initCardGrid(sec.id));
+          break;
+        case 'form':
+          wrapInit(sec.id, () => {
+            const entity = ENTITIES[sec.data_source];
+            if (entity) renderForm(entity, null, 'form-fields-' + sec.id);
+          });
+          break;
+        case 'detail':
+          wrapInit(sec.id, () => initDetail(sec.id));
+          break;
+        case 'list':
+          wrapInit(sec.id, () => initList(sec.id));
+          break;
+        case 'calendar':
+          wrapInit(sec.id, () => initCalendar(sec.id));
+          break;
+        case 'markdown':
+          wrapInit(sec.id, () => initMarkdown(sec.id));
+          break;
+        case 'map':
+          wrapInit(sec.id, () => initMap(sec.id));
+          break;
+      }
+    }
+  }
+})();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CSP-Safe Event Delegation (no inline handlers)
+// ═══════════════════════════════════════════════════════════════════════════
+const ACTION_MAP = {
+  switchPage:      (el) => switchPage(el.dataset.page),
+  logout:          ()   => logout(),
+  closeModal:      ()   => closeModal(),
+  closeDeleteModal:()   => closeDeleteModal(),
+  confirmDelete:   ()   => confirmDelete(),
+  tableRefresh:    (el) => tableRefresh(el.dataset.section),
+  tableOpenCreate: (el) => tableOpenCreate(el.dataset.section),
+  tablePrev:       (el) => tablePrev(el.dataset.section),
+  tableNext:       (el) => tableNext(el.dataset.section),
+  tableOpenEdit:   (el) => tableOpenEdit(el.dataset.section, el.dataset.id),
+  tableOpenDelete: (el) => tableOpenDelete(el.dataset.section, el.dataset.id),
+  tableToggleSort: (el) => tableToggleSort(el.dataset.section, el.dataset.field),
+  cardGridRefresh: (el) => cardGridRefresh(el.dataset.section),
+  listRefresh:     (el) => listRefresh(el.dataset.section),
+  retrySection:    (el) => { const id = el.dataset.section; if (SECTION_INIT[id]) SECTION_INIT[id](); },
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const fn = ACTION_MAP[el.dataset.action];
+  if (fn) { e.preventDefault(); fn(el); }
+});
+
+document.addEventListener('change', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  if (el.dataset.action === 'tableSetFilter') {
+    tableSetFilter(el.dataset.section, el.dataset.field, el.value);
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CSP-Safe Form Submission (no inline onsubmit)
+// ═══════════════════════════════════════════════════════════════════════════
+function bindForms() {
+  const modalForm = document.getElementById('modal-form');
+  if (modalForm) modalForm.addEventListener('submit', (e) => handleSubmit(e));
+  document.querySelectorAll('form[data-action="sectionFormSubmit"]').forEach(form => {
+    form.addEventListener('submit', (e) => sectionFormSubmit(e, form.dataset.section));
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Toast
+// ═══════════════════════════════════════════════════════════════════════════
+function showToast(message, type) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = `fixed bottom-6 right-6 z-50 px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white transition-opacity ${type === 'error' ? 'bg-red-600' : 'bg-green-600'}`;
+  setTimeout(() => el.classList.add('opacity-0'), 2500);
+  setTimeout(() => { el.classList.add('hidden'); el.classList.remove('opacity-0'); }, 3000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  bindForms();
+  const hashPage = window.location.hash.slice(1);
+  if (hashPage && PAGES.find(p => p.id === hashPage)) {
+    activePage = PAGES.find(p => p.id === hashPage);
+    switchPage(hashPage, false);
+  }
+  mstashInit();
+});
+</script>
+</body>
+</html>
