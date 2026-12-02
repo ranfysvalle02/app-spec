@@ -190,3 +190,78 @@ def test_rate_limiter_memory_bounded():
     for i in range(20):
         rl.check(f"10.0.0.{i}")
     assert len(rl._hits) <= 3
+
+
+# ── m-stash accounts & reopening saved apps ─────────────────────────────────
+
+
+def test_index_embeds_mstash_and_allows_it_in_csp(client):
+    r = client.get("/")
+    assert 'src="https://m-stash.com/mstash-embed.js"' in r.text
+    assert f'data-app-key="{security.MSTASH_APP_KEY}"' in r.text
+    assert 'data-persist="session"' in r.text
+    csp = r.headers["Content-Security-Policy"]
+    assert "https://m-stash.com" in csp.split("script-src", 1)[1].split(";", 1)[0]
+    assert "https://m-stash.com" in csp.split("connect-src", 1)[1]
+
+
+def test_render_index_never_embeds_non_publishable_keys():
+    from appspec.studio.templates import render_index_html
+
+    assert "mstash-embed.js" not in render_index_html("sk_live_secret", "https://m-stash.com")
+    assert "mstash-embed.js" not in render_index_html("", "https://m-stash.com")
+    assert "mstash-embed.js" not in render_index_html("pk_abc", "http://insecure.example")
+    assert "<!--MSTASH_EMBED-->" not in render_index_html("pk_abc", "https://m-stash.com")
+
+
+def test_preview_is_sandboxed_away_from_studio_origin(seeded_client):
+    r = seeded_client.get("/preview/sess-1")
+    csp = r.headers["Content-Security-Policy"]
+    assert "sandbox allow-scripts" in csp
+    assert "allow-same-origin" not in csp
+    assert "m-stash.com" not in csp
+    # The sandboxed (opaque-origin) page falls back to in-memory storage.
+    assert "memoryStorage()" in r.text
+
+
+def test_reopen_saved_spec_regenerates_without_llm(client):
+    spec = _demo_spec().to_dict()
+    r = client.post("/api/generations/from-spec",
+                    json={"spec": spec, "stack": "typescript-express"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["stack"] == "typescript-express"
+    assert "package.json" in body["files"]
+    assert "openapi.json" in body["files"]
+    assert AppSpec.from_json(body["spec_json"]).slug == "shop"
+
+    sid = body["session_id"]
+    assert client.get(f"/download/{sid}").status_code == 200
+    assert client.get(f"/preview/{sid}").status_code == 200
+    # Reopening is not a new LLM generation.
+    assert client.get("/api/stats").json()["total_generations"] == 0
+
+
+def test_reopen_rejects_invalid_and_oversized_specs(client, monkeypatch):
+    assert client.post("/api/generations/from-spec",
+                       json={"spec": {"app_name": "x"}}).status_code == 422
+    assert client.post("/api/generations/from-spec",
+                       json={"spec": _demo_spec().to_dict(), "stack": "cobol"}).status_code == 422
+
+    bad = _demo_spec().to_dict()
+    bad["slug"] = "BAD SLUG!"
+    r = client.post("/api/generations/from-spec", json={"spec": bad})
+    assert r.status_code == 422
+    assert r.json()["details"]
+
+    monkeypatch.setattr(security, "SPEC_MAX_BYTES", 100)
+    r = client.post("/api/generations/from-spec", json={"spec": _demo_spec().to_dict()})
+    assert r.status_code == 413
+
+
+def test_reopen_is_rate_limited():
+    app = create_app(store=MemoryStudioStore())
+    app.state.reopen_limiter = RateLimiter(limit=0)
+    with TestClient(app) as c:
+        r = c.post("/api/generations/from-spec", json={"spec": _demo_spec().to_dict()})
+        assert r.status_code == 429

@@ -35,7 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from appspec.studio import security
 from appspec.studio.preview import build_preview_page
 from appspec.studio.storage import StudioStore, init_store
-from appspec.studio.templates import HTML
+from appspec.studio.templates import render_index_html
 
 log = logging.getLogger("appspec.studio")
 
@@ -71,6 +71,17 @@ class _GenerateRequest(BaseModel):
     def _check_whitelist(self):
         if self.engine not in _VALID_ENGINES:
             raise ValueError(f"engine must be one of {sorted(_VALID_ENGINES)}")
+        if self.stack not in _VALID_STACKS:
+            raise ValueError(f"stack must be one of {sorted(_VALID_STACKS)}")
+        return self
+
+
+class _FromSpecRequest(BaseModel):
+    spec: dict
+    stack: str = PydField("python-fastapi")
+
+    @model_validator(mode="after")
+    def _check_stack(self):
         if self.stack not in _VALID_STACKS:
             raise ValueError(f"stack must be one of {sorted(_VALID_STACKS)}")
         return self
@@ -113,6 +124,8 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
     app.state.store = store
     app.state.sessions = _LRUCache(security.SESSION_MAX)
     app.state.rate_limiter = security.RateLimiter()
+    # Reopening a saved spec is cheap (no LLM), so it gets a roomier budget.
+    app.state.reopen_limiter = security.RateLimiter(limit=security.RATE_LIMIT * 6)
     app.state.gen_semaphore = asyncio.Semaphore(security.MAX_CONCURRENT)
 
     # ── Health probes ────────────────────────────────────────────────────────
@@ -147,9 +160,84 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
             "store": store.backend,
         })
 
+    index_html = render_index_html(security.MSTASH_APP_KEY, security.MSTASH_API)
+
     @app.get("/", response_class=HTMLResponse)
     async def index():
-        return HTMLResponse(HTML)
+        return HTMLResponse(index_html)
+
+    # ── Reopen a saved spec (deterministic, no LLM) ───────────────────────────
+
+    @app.post("/api/generations/from-spec")
+    async def generate_from_spec(request: Request):
+        auth_err = security.check_api_key(request)
+        if auth_err:
+            return auth_err
+
+        client_ip = request.client.host if request.client else "unknown"
+        if not app.state.reopen_limiter.check(client_ip):
+            return JSONResponse({"error": "Rate limit exceeded. Try again in a minute."},
+                                status_code=429)
+
+        raw = await request.body()
+        if len(raw) > security.SPEC_MAX_BYTES:
+            return JSONResponse({"error": "Spec is too large."}, status_code=413)
+        try:
+            body = _FromSpecRequest.model_validate_json(raw)
+        except ValueError as exc:
+            return JSONResponse({"error": f"Invalid request: {str(exc)[:200]}"}, status_code=422)
+
+        from appspec.models import AppSpec as _AS
+        from appspec.validation import validate
+
+        try:
+            spec = _AS.from_dict(body.spec)
+        except ValueError as exc:
+            return JSONResponse({"error": f"Invalid AppSpec: {str(exc)[:200]}"}, status_code=422)
+        result = await run_in_threadpool(validate, spec)
+        if not result.valid:
+            return JSONResponse({
+                "error": "AppSpec failed validation",
+                "details": [f"{i.path}: {i.message}" for i in result.errors][:8],
+            }, status_code=422)
+
+        from appspec.generation.composer import compose_full_project
+        try:
+            files = await run_in_threadpool(compose_full_project, spec, body.stack)
+        except Exception as exc:  # noqa: BLE001 - surface codegen errors to the client
+            log.exception("Reopen codegen failed")
+            return JSONResponse({"error": f"Code generation failed: {str(exc)[:200]}"},
+                                status_code=500)
+
+        session_id = str(uuid.uuid4())
+        app.state.sessions[session_id] = {"files": files, "spec": spec, "stack": body.stack}
+        try:
+            await app.state.store.save_generation({
+                "session_id": session_id,
+                "prompt": "",
+                "engine": spec.database.engine.value,
+                "stack": body.stack,
+                "spec": spec.to_dict(),
+                "files": files,
+                "app_name": spec.app_name,
+                "slug": spec.slug,
+                "entity_count": len(spec.entities),
+                "endpoint_count": len(spec.endpoints),
+                "file_count": len(files),
+                "llm_cost": 0.0,
+                "llm_tokens": 0,
+                "reopened": True,
+                "created_at": datetime.now(timezone.utc),
+            })
+        except Exception:
+            log.exception("Failed to persist reopened generation %s", session_id)
+
+        return JSONResponse({
+            "session_id": session_id,
+            "files": files,
+            "spec_json": spec.to_json(),
+            "stack": body.stack,
+        })
 
     # ── Generation (SSE) ──────────────────────────────────────────────────────
 

@@ -26,12 +26,15 @@ The AI handles the *what*. Your templates handle the *how*. The spec is version-
 # Install (the "all" extra includes the studio: fastapi, uvicorn, pymongo)
 cd appspec && pip install -e ".[all]"
 
-# Set your Gemini key
+# Set your Gemini key (and optionally a model) — both the CLI and studio load .env
 echo "GEMINI_API_KEY=your-key-here" > .env
+echo "APPSPEC_MODEL=gemini/gemini-flash-latest" >> .env   # default: gemini/gemini-2.5-flash
 
 # Launch the studio web app
 appspec studio          # or: python demo.py
 ```
+
+Any [LiteLLM model string](https://docs.litellm.ai/docs/providers) works (`gemini/gemini-pro-latest`, `openai/gpt-4o`, …) with the matching provider key. Thinking models can take 60–90s per generation; tune `APPSPEC_LLM_TIMEOUT` (per LLM call, default `180`s) and `APPSPEC_TIMEOUT` (whole studio generation, default `300`s) if needed.
 
 The studio persists generated AppSpecs to MongoDB **when a URI is configured**, and otherwise runs with a zero-dependency in-memory store — so it starts with no database at all. To enable MongoDB persistence, point it at a server:
 
@@ -44,6 +47,12 @@ export APPSPEC_MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net/"
 ```
 
 Open **http://localhost:8000** — describe your app, pick a stack and database, click **Generate**, then download the `.zip`.
+
+**Accounts & My Apps (via [m-stash](https://m-stash.com)).** Signed-in users can save a generated app to their account and reopen it later from **My Apps** — reopening regenerates the code from the saved AppSpec with templates, so it costs no LLM call. Records are private and scoped to the signed-in user by m-stash. Setup:
+
+- In the m-stash console, add every origin that serves the studio (e.g. `http://localhost:8000`, `http://127.0.0.1:8000`, your deployed URL) under **Allowed browser origins** — otherwise sign-in fails with *"Origin … is not allowed"*.
+- `APPSPEC_MSTASH_APP_KEY` sets the publishable app key (`pk_…`; set it empty to disable accounts). Only `pk_` keys are ever embedded — never put an `sk_` key here. `APPSPEC_MSTASH_API` overrides the API base (default `https://m-stash.com`), and `APPSPEC_SPEC_MAX_BYTES` caps reopened specs (default 1 MiB).
+- Previews run in a sandboxed, opaque origin, so generated app code can't read the studio's session token.
 
 Or use the CLI directly:
 

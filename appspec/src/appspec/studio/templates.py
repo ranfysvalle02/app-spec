@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+
 HTML = r"""<!DOCTYPE html>
 <html lang="en" class="h-full">
 <head>
@@ -53,6 +55,7 @@ tailwind.config = {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-yaml.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
+<!--MSTASH_EMBED-->
 <style>
   html { scroll-behavior: smooth; }
   *, *::before, *::after { box-sizing: border-box; }
@@ -184,6 +187,16 @@ tailwind.config = {
           <svg class="w-3 h-3 text-accent-bright" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
           <span id="gen-counter-value" class="text-[11px] font-bold text-accent-bright tabular-nums"></span>
           <span class="text-[10px] text-zinc-500">apps generated</span>
+        </div>
+        <div id="account-area" class="hidden items-center gap-2">
+          <button id="signin-btn" onclick="openAuthModal('login')"
+            class="btn-press text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-accent/15 border border-accent/30 text-accent-bright hover:bg-accent/25 transition-colors">Sign in</button>
+          <div id="account-menu" class="hidden items-center gap-2">
+            <button onclick="openMyApps()"
+              class="btn-press text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-200 hover:bg-white/[0.08] transition-colors">My Apps</button>
+            <span id="account-label" class="hidden sm:inline text-[11px] text-zinc-500 max-w-[140px] truncate"></span>
+            <button onclick="signOut()" class="text-[11px] text-zinc-500 hover:text-zinc-200 transition-colors">Sign out</button>
+          </div>
         </div>
         <a href="https://github.com/ranfysvalle02/app-spec" target="_blank" class="text-zinc-500 hover:text-zinc-300 transition-colors">
           <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
@@ -430,6 +443,12 @@ tailwind.config = {
             <div class="text-[10px] text-zinc-500 leading-relaxed">Get the complete project &mdash; <span class="font-mono">docker compose up</span> and go</div>
           </a>
         </div>
+
+        <div id="save-row" class="hidden items-center justify-between gap-3 pt-3 border-t border-white/[0.04]">
+          <div id="save-status" class="text-[11px] text-zinc-500">Save this app to your account to reopen it later &mdash; no LLM call needed.</div>
+          <button id="save-btn" onclick="saveCurrentApp()"
+            class="btn-press shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-mint/15 border border-mint/30 text-mint hover:bg-mint/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Save to My Apps</button>
+        </div>
       </div>
     </section>
 
@@ -608,11 +627,89 @@ tailwind.config = {
   </div>
 </div>
 
+<!-- ═══ Account (m-stash) Modal ═══ -->
+<div id="auth-modal" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-black/70 backdrop-blur-md" onclick="closeAuthModal()"></div>
+  <div class="absolute left-1/2 top-[12vh] -translate-x-1/2 w-[min(92vw,400px)] bg-surface-50 rounded-2xl shadow-2xl shadow-black/50 z-10 border border-white/[0.06] animate-scale-in">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-white/[0.04]">
+      <div class="flex items-center gap-1.5 text-[11px]">
+        <button id="auth-tab-login" onclick="switchAuthMode('login')" class="px-2.5 py-1 rounded-md font-semibold">Sign in</button>
+        <button id="auth-tab-signup" onclick="switchAuthMode('signup')" class="px-2.5 py-1 rounded-md font-semibold">Create account</button>
+      </div>
+      <button onclick="closeAuthModal()" class="text-zinc-500 hover:text-zinc-200 transition-colors p-1.5 rounded-lg hover:bg-white/[0.04]" aria-label="Close">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="auth-form" class="p-5 space-y-3" onsubmit="submitAuth(event)" novalidate>
+      <label class="block">
+        <span class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">Email</span>
+        <input id="auth-email" type="email" autocomplete="email" required
+          class="mt-1 w-full rounded-lg bg-surface border border-white/[0.08] px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-accent/50">
+      </label>
+      <label id="auth-username-row" class="block hidden">
+        <span class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">Username</span>
+        <input id="auth-username" type="text" autocomplete="username" maxlength="32"
+          class="mt-1 w-full rounded-lg bg-surface border border-white/[0.08] px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-accent/50">
+        <span class="text-[10px] text-zinc-600">3&ndash;32 lowercase letters or digits, single - or _ separators</span>
+      </label>
+      <label class="block">
+        <span class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">Password</span>
+        <input id="auth-password" type="password" autocomplete="current-password" required minlength="12"
+          class="mt-1 w-full rounded-lg bg-surface border border-white/[0.08] px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-accent/50">
+        <span id="auth-password-hint" class="text-[10px] text-zinc-600 hidden">At least 12 characters</span>
+      </label>
+      <div id="auth-error" class="hidden text-[11px] text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"></div>
+      <button id="auth-submit" type="submit"
+        class="btn-press w-full rounded-lg bg-accent hover:bg-accent-bright text-white text-sm font-semibold py-2 transition-colors disabled:opacity-60">Sign in</button>
+      <p class="text-[10px] text-zinc-600 text-center">Accounts and saved apps are stored with <a href="https://m-stash.com" target="_blank" rel="noopener" class="underline hover:text-zinc-400">m-stash</a>.</p>
+    </form>
+  </div>
+</div>
+
+<!-- ═══ My Apps (m-stash) Drawer ═══ -->
+<div id="myapps-modal" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-black/70 backdrop-blur-md" onclick="closeMyApps()"></div>
+  <div class="absolute right-0 top-0 bottom-0 w-[min(96vw,440px)] bg-surface-50 shadow-2xl shadow-black/50 z-10 border-l border-white/[0.06] flex flex-col">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-white/[0.04] shrink-0">
+      <div>
+        <div class="text-sm font-semibold text-zinc-200">My Apps</div>
+        <div id="myapps-subtitle" class="text-[10px] text-zinc-500">Saved to your account</div>
+      </div>
+      <button onclick="closeMyApps()" class="text-zinc-500 hover:text-zinc-200 transition-colors p-1.5 rounded-lg hover:bg-white/[0.04]" aria-label="Close">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="myapps-list" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
+  </div>
+</div>
+
 <script>
 let currentSessionId = null;
 let currentFiles = {};
+let currentStack = 'python-fastapi';
 let stepTimers = {};
 let generationFailed = false;
+
+function showGenerationResult(d) {
+  if (d.files) {
+    currentFiles = d.files;
+    currentSessionId = d.session_id;
+    const count = Object.keys(d.files).length;
+    document.getElementById('file-count-label').textContent = `${count} files ready to browse`;
+    document.getElementById('modal-file-count').textContent = `${count} files`;
+    document.getElementById('download-btn').href = '/download/' + d.session_id;
+    document.getElementById('actions-section').classList.remove('hidden');
+    document.getElementById('actions-section').classList.add('visible');
+  }
+  if (d.spec_json) {
+    _specData = JSON.parse(d.spec_json);
+    _activeSpecDoc = 'appspec';
+    _renderSpecDocContent('appspec');
+    document.getElementById('spec-modal-subtitle').textContent =
+      `${_specData.app_name || 'App'} — ${(_specData.entities || []).length} entities, ${(_specData.endpoints || []).length} endpoints`;
+    renderSpecSidebar(_specData);
+  }
+}
 
 function _esc(s) {
   if (!s) return '';
@@ -1148,8 +1245,10 @@ function startGeneration() {
   document.getElementById('pipeline-steps').innerHTML = '';
   currentFiles = {};
   currentSessionId = null;
+  currentStack = stack;
   stepTimers = {};
   generationFailed = false;
+  resetSaveButton();
   setStage('schema', 'running');
 
   function handleEvent(d) {
@@ -1158,15 +1257,8 @@ function startGeneration() {
       setStage(d.step, d.status || 'running');
       if ((d.status || 'running') === 'error' || d.step === 'error') generationFailed = true;
     }
+    showGenerationResult(d);
     if (d.files) {
-      currentFiles = d.files;
-      currentSessionId = d.session_id;
-      const count = Object.keys(d.files).length;
-      document.getElementById('file-count-label').textContent = `${count} files ready to browse`;
-      document.getElementById('modal-file-count').textContent = `${count} files`;
-      document.getElementById('download-btn').href = '/download/' + d.session_id;
-      document.getElementById('actions-section').classList.remove('hidden');
-      document.getElementById('actions-section').classList.add('visible');
       if (d.generation_number) {
         const el = document.getElementById('gen-counter');
         const val = document.getElementById('gen-counter-value');
@@ -1176,14 +1268,6 @@ function startGeneration() {
           el.classList.add('flex');
         }
       }
-    }
-    if (d.spec_json) {
-      _specData = JSON.parse(d.spec_json);
-      _activeSpecDoc = 'appspec';
-      _renderSpecDocContent('appspec');
-      document.getElementById('spec-modal-subtitle').textContent =
-        `${_specData.app_name || 'App'} — ${(_specData.entities || []).length} entities, ${(_specData.endpoints || []).length} endpoints`;
-      renderSpecSidebar(_specData);
     }
     if (d.cost) {
       const costEl = document.getElementById('llm-cost-badge');
@@ -1267,6 +1351,10 @@ function toggleHelpPanel() {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    const authModal = document.getElementById('auth-modal');
+    if (authModal && !authModal.classList.contains('hidden')) { closeAuthModal(); return; }
+    const myApps = document.getElementById('myapps-modal');
+    if (myApps && !myApps.classList.contains('hidden')) { closeMyApps(); return; }
     const specModal = document.getElementById('spec-modal');
     if (specModal && !specModal.classList.contains('hidden')) { closeSpecModal(); return; }
     const fileModal = document.getElementById('file-modal');
@@ -1276,13 +1364,363 @@ document.addEventListener('keydown', e => {
   }
 });
 
+/* ── Account & My Apps (m-stash) ───────────────────────────── */
+
+const APPS_TYPE = 'apps';
+const ACCOUNT_LABEL_KEY = 'appspec:account-label';
+const USERNAME_RE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+const SAVE_HINT = 'Save this app to your account to reopen it later \u2014 no LLM call needed.';
+let authMode = 'login';
+let pendingSave = false;
+let currentSavedSlug = null;
+
+function stash() { return window.mStash || null; }
+
+function _escAttr(s) { return _esc(String(s ?? '')).replace(/"/g, '&quot;'); }
+
+function mstashErrorMessage(err) {
+  if (!err) return 'Something went wrong.';
+  return (err.body && err.body.error) || err.message || String(err);
+}
+
+function handleAuthFailure(err) {
+  if (!err || err.status !== 401) return false;
+  const s = stash();
+  if (s) s.logout();
+  openAuthModal('login', 'Your session expired. Please sign in again.');
+  return true;
+}
+
+function _show(el, display, visible) {
+  el.classList.toggle('hidden', !visible);
+  el.classList.toggle(display, visible);
+}
+
+function renderAccount() {
+  const s = stash();
+  const area = document.getElementById('account-area');
+  const saveRow = document.getElementById('save-row');
+  _show(area, 'flex', !!s);
+  _show(saveRow, 'flex', !!s);
+  if (!s) return;
+  const signedIn = !!s.token;
+  document.getElementById('signin-btn').classList.toggle('hidden', signedIn);
+  _show(document.getElementById('account-menu'), 'flex', signedIn);
+  let label = '';
+  try { label = sessionStorage.getItem(ACCOUNT_LABEL_KEY) || ''; } catch (_e) {}
+  document.getElementById('account-label').textContent = label;
+}
+
+function openAuthModal(mode, notice) {
+  switchAuthMode(mode || 'login');
+  const errEl = document.getElementById('auth-error');
+  errEl.textContent = notice || '';
+  errEl.classList.toggle('hidden', !notice);
+  document.getElementById('auth-modal').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  setTimeout(() => document.getElementById('auth-email').focus(), 50);
+}
+
+function closeAuthModal() {
+  document.getElementById('auth-modal').classList.add('hidden');
+  document.body.classList.remove('modal-open');
+  pendingSave = false;
+}
+
+function switchAuthMode(mode) {
+  authMode = mode;
+  const signup = mode === 'signup';
+  document.getElementById('auth-username-row').classList.toggle('hidden', !signup);
+  document.getElementById('auth-password-hint').classList.toggle('hidden', !signup);
+  document.getElementById('auth-password').autocomplete = signup ? 'new-password' : 'current-password';
+  document.getElementById('auth-submit').textContent = signup ? 'Create account' : 'Sign in';
+  const active = 'px-2.5 py-1 rounded-md font-semibold bg-accent/20 text-accent-bright';
+  const idle = 'px-2.5 py-1 rounded-md font-semibold text-zinc-500 hover:text-zinc-300';
+  document.getElementById('auth-tab-login').className = signup ? idle : active;
+  document.getElementById('auth-tab-signup').className = signup ? active : idle;
+  document.getElementById('auth-error').classList.add('hidden');
+}
+
+async function submitAuth(e) {
+  e.preventDefault();
+  const s = stash();
+  if (!s) return;
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const username = document.getElementById('auth-username').value.trim().toLowerCase();
+  const errEl = document.getElementById('auth-error');
+  const fail = (msg) => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
+
+  if (!email || !email.includes('@')) return fail('Enter a valid email address.');
+  if (authMode === 'signup') {
+    if (password.length < 12) return fail('Password must be at least 12 characters.');
+    if (username.length < 3 || username.length > 32 || !USERNAME_RE.test(username)) {
+      return fail('Username must be 3\u201332 lowercase letters or digits, with single - or _ separators.');
+    }
+  } else if (!password) {
+    return fail('Enter your password.');
+  }
+
+  const btn = document.getElementById('auth-submit');
+  btn.disabled = true;
+  try {
+    let label;
+    if (authMode === 'signup') {
+      await s.signup({ email, password, username });
+      label = username;
+    } else {
+      await s.login({ email, password });
+      label = email;
+    }
+    try { sessionStorage.setItem(ACCOUNT_LABEL_KEY, label); } catch (_e) {}
+    document.getElementById('auth-password').value = '';
+    const resumeSave = pendingSave;
+    closeAuthModal();
+    renderAccount();
+    if (resumeSave) saveCurrentApp();
+  } catch (err) {
+    fail(mstashErrorMessage(err));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function signOut() {
+  const s = stash();
+  if (s) s.logout();
+  try { sessionStorage.removeItem(ACCOUNT_LABEL_KEY); } catch (_e) {}
+  closeMyApps();
+  renderAccount();
+}
+
+function resetSaveButton() {
+  currentSavedSlug = null;
+  const btn = document.getElementById('save-btn');
+  if (!btn) return;
+  btn.disabled = false;
+  btn.textContent = 'Save to My Apps';
+  document.getElementById('save-status').textContent = SAVE_HINT;
+}
+
+function appRecordSlug(spec, sessionId) {
+  const base = String(spec.slug || 'app').toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'app';
+  const suffix = String(sessionId || Date.now()).replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
+  return `${base}-${suffix}`;
+}
+
+function appRecord(spec) {
+  return {
+    title: String(spec.app_name || 'Untitled app').slice(0, 200),
+    summary: String(spec.description || '').slice(0, 280),
+    visibility: 'private',
+    data: {
+      spec,
+      stack: currentStack,
+      engine: (spec.database && spec.database.engine) || '',
+      entity_count: (spec.entities || []).length,
+      endpoint_count: (spec.endpoints || []).length,
+      source: 'appspec-studio',
+    },
+  };
+}
+
+async function saveCurrentApp() {
+  const s = stash();
+  if (!s || !_specData || !currentSessionId) return;
+  if (!s.token) {
+    openAuthModal('login', 'Sign in (or create an account) to save this app.');
+    pendingSave = true;
+    return;
+  }
+  const btn = document.getElementById('save-btn');
+  const status = document.getElementById('save-status');
+  const slug = currentSavedSlug || appRecordSlug(_specData, currentSessionId);
+  btn.disabled = true;
+  btn.textContent = 'Saving\u2026';
+  try {
+    let note = '';
+    try {
+      await s.me.save(APPS_TYPE, slug, appRecord(_specData));
+    } catch (err) {
+      if (err && err.status === 413 && _specData.sample_data) {
+        await s.me.save(APPS_TYPE, slug, appRecord({ ..._specData, sample_data: {} }));
+        note = ' (without sample data \u2014 it was too large)';
+      } else {
+        throw err;
+      }
+    }
+    currentSavedSlug = slug;
+    btn.textContent = 'Saved';
+    status.textContent = `Saved to My Apps${note}.`;
+    setTimeout(() => { btn.disabled = false; btn.textContent = 'Save changes'; }, 1500);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Save to My Apps';
+    if (handleAuthFailure(err)) { pendingSave = true; return; }
+    status.textContent = `Could not save: ${mstashErrorMessage(err)}`;
+  }
+}
+
+function openMyApps() {
+  document.getElementById('myapps-modal').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  loadMyApps();
+}
+
+function closeMyApps() {
+  document.getElementById('myapps-modal').classList.add('hidden');
+  document.body.classList.remove('modal-open');
+}
+
+function _myAppsMessage(text, tone) {
+  const color = tone === 'error' ? 'text-red-300' : 'text-zinc-500';
+  return `<div class="text-[11px] ${color} px-1 py-6 text-center">${_esc(text)}</div>`;
+}
+
+async function loadMyApps() {
+  const s = stash();
+  const list = document.getElementById('myapps-list');
+  const subtitle = document.getElementById('myapps-subtitle');
+  if (!s || !s.token) { list.innerHTML = _myAppsMessage('Sign in to see your saved apps.'); return; }
+  list.innerHTML = _myAppsMessage('Loading\u2026');
+  const select = ['stack', 'engine', 'entity_count', 'endpoint_count'];
+  let page;
+  try {
+    try {
+      page = await s.me.list(APPS_TYPE, { limit: 50, sort: '-updatedAt', select });
+    } catch (err) {
+      if (err && err.status === 400) page = await s.me.list(APPS_TYPE, { limit: 50 });
+      else throw err;
+    }
+  } catch (err) {
+    if (handleAuthFailure(err)) { closeMyApps(); return; }
+    list.innerHTML = _myAppsMessage(mstashErrorMessage(err), 'error');
+    return;
+  }
+  const items = (page && page.data) || [];
+  subtitle.textContent = `${items.length} saved app${items.length === 1 ? '' : 's'}`;
+  if (!items.length) {
+    list.innerHTML = _myAppsMessage('No saved apps yet. Generate one, then click \u201cSave to My Apps\u201d.');
+    return;
+  }
+  list.innerHTML = items.map((it) => {
+    const d = it.data || {};
+    const meta = [d.stack, d.engine, d.entity_count != null ? `${d.entity_count} entities` : '']
+      .filter(Boolean).map(_esc).join(' &middot; ');
+    const when = it.updatedAt ? new Date(it.updatedAt).toLocaleString() : '';
+    return `<div class="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-sm font-semibold text-zinc-200 truncate">${_esc(it.title || it.slug)}</div>
+          ${it.summary ? `<div class="text-[11px] text-zinc-500 mt-0.5 line-clamp-2">${_esc(it.summary)}</div>` : ''}
+          <div class="text-[10px] text-zinc-600 mt-1">${meta}${meta && when ? ' &middot; ' : ''}${_esc(when)}</div>
+        </div>
+        <div class="flex flex-col gap-1 shrink-0">
+          <button data-action="open" data-slug="${_escAttr(it.slug)}" class="btn-press text-[11px] font-semibold px-2.5 py-1 rounded-md bg-accent/15 border border-accent/30 text-accent-bright hover:bg-accent/25 transition-colors">Open</button>
+          <button data-action="delete" data-slug="${_escAttr(it.slug)}" class="text-[10px] text-zinc-600 hover:text-red-300 transition-colors">Delete</button>
+        </div>
+      </div>
+      <div class="myapps-error hidden text-[10px] text-red-300 mt-2"></div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('myapps-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+  const slug = btn.dataset.slug;
+  if (btn.dataset.action === 'open') openSavedApp(slug, btn);
+  else if (btn.dataset.action === 'delete') deleteSavedApp(slug, btn);
+});
+
+function _cardError(btn, msg) {
+  const el = btn.closest('.rounded-xl').querySelector('.myapps-error');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+async function openSavedApp(slug, btn) {
+  const s = stash();
+  if (!s) return;
+  btn.disabled = true;
+  btn.textContent = 'Opening\u2026';
+  try {
+    const { data: rec } = await s.me.get(APPS_TYPE, slug);
+    const d = (rec && rec.data) || {};
+    if (!d.spec) throw new Error('This saved app has no AppSpec document.');
+    const res = await fetch('/api/generations/from-spec', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ spec: d.spec, stack: d.stack || 'python-fastapi' }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const details = Array.isArray(out.details) ? `: ${out.details.join('; ')}` : '';
+      throw new Error((out.error || `HTTP ${res.status}`) + details);
+    }
+    currentStack = out.stack || d.stack || 'python-fastapi';
+    resetSaveButton();
+    showGenerationResult(out);
+    currentSavedSlug = slug;
+    document.getElementById('save-status').textContent =
+      `Reopened \u201c${rec.title || slug}\u201d from My Apps \u2014 regenerated from templates, no LLM call.`;
+    document.getElementById('pipeline-section').classList.add('hidden');
+    document.getElementById('generation-stage').classList.add('hidden');
+    document.getElementById('llm-cost-badge').classList.add('hidden');
+    collapseHero();
+    closeMyApps();
+    setTimeout(() => {
+      document.getElementById('actions-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+  } catch (err) {
+    if (handleAuthFailure(err)) { closeMyApps(); return; }
+    btn.disabled = false;
+    btn.textContent = 'Open';
+    _cardError(btn, mstashErrorMessage(err));
+  }
+}
+
+async function deleteSavedApp(slug, btn) {
+  const s = stash();
+  if (!s || !confirm('Delete this saved app? This cannot be undone.')) return;
+  btn.disabled = true;
+  try {
+    await s.me.remove(APPS_TYPE, slug);
+    if (currentSavedSlug === slug) resetSaveButton();
+    loadMyApps();
+  } catch (err) {
+    if (handleAuthFailure(err)) { closeMyApps(); return; }
+    btn.disabled = false;
+    _cardError(btn, mstashErrorMessage(err));
+  }
+}
+
+(function initAccount() {
+  renderAccount();
+  const s = stash();
+  if (s) s.subscribe(() => renderAccount());
+})();
+
 /* ── Preview (opens in new tab) ────────────────────────────── */
 
 function openPreview() {
   if (!currentSessionId) return;
-  window.open('/preview/' + currentSessionId, '_blank');
+  window.open('/preview/' + currentSessionId, '_blank', 'noopener');
 }
 
 </script>
 </body>
 </html>"""
+
+
+def render_index_html(mstash_app_key: str = "", mstash_api: str = "") -> str:
+    """Return the Studio page, embedding the m-stash client when a publishable key is set."""
+    embed = ""
+    # Only publishable keys belong in a browser; anything else (e.g. sk_...) is dropped.
+    if mstash_app_key.startswith("pk_") and mstash_api.startswith("https://"):
+        embed = (
+            f'<script src="{html.escape(mstash_api)}/mstash-embed.js" '
+            f'data-app-key="{html.escape(mstash_app_key)}" data-persist="session"></script>'
+        )
+    return HTML.replace("<!--MSTASH_EMBED-->", embed, 1)

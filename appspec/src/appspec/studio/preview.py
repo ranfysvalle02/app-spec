@@ -72,6 +72,23 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
 
     shim_js = """<script>
 (function(){
+  // The preview is served in a CSP sandbox (opaque origin), where Web Storage throws.
+  function memoryStorage() {
+    const m = new Map();
+    return {
+      getItem: (k) => (m.has(String(k)) ? m.get(String(k)) : null),
+      setItem: (k, v) => { m.set(String(k), String(v)); },
+      removeItem: (k) => { m.delete(String(k)); },
+      clear: () => m.clear(),
+      key: (i) => Array.from(m.keys())[i] ?? null,
+      get length() { return m.size; },
+    };
+  }
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try { window[name].getItem('__appspec_probe__'); }
+    catch (_e) { Object.defineProperty(window, name, { value: memoryStorage(), configurable: true }); }
+  }
+
   // Auto-login: set a valid fake JWT so the app never shows the auth screen in preview
   const _previewJwt = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.' +
     btoa(JSON.stringify({sub:'preview_user',role:'admin',exp:9999999999}))
@@ -169,7 +186,9 @@ def build_preview_page(html: str, session_id: str, spec, stack: str = "") -> str
 
   const _origFetch = window.fetch;
   window.fetch = async function(url, opts) {
-    const u = new URL(url, location.origin);
+    const rawUrl = typeof url === 'string' ? url : (url && url.url) || String(url);
+    // location.origin is "null" inside the sandbox; href is still a valid base.
+    const u = new URL(rawUrl, location.href);
     if (u.pathname === '/health') {
       return jsonResp({ status: 'healthy', app: _S.slug || 'preview', database: 'connected' });
     }

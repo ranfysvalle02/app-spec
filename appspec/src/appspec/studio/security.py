@@ -22,10 +22,20 @@ PROMPT_MAX_LINES = 20
 PROMPT_MAX_CHARS = 500
 
 MAX_CONCURRENT = int(os.environ.get("APPSPEC_MAX_CONCURRENT", "3"))
-GEN_TIMEOUT = int(os.environ.get("APPSPEC_TIMEOUT", "120"))
+GEN_TIMEOUT = int(os.environ.get("APPSPEC_TIMEOUT", "300"))
 SESSION_MAX = int(os.environ.get("APPSPEC_SESSION_MAX", "50"))
 
 API_KEY = os.environ.get("APPSPEC_API_KEY", "")
+
+# m-stash (https://m-stash.com) provides Studio sign-in and per-user "My Apps".
+# The publishable key is safe in browser code; set APPSPEC_MSTASH_APP_KEY="" to disable.
+MSTASH_APP_KEY = os.environ.get(
+    "APPSPEC_MSTASH_APP_KEY", "pk_wcbRViyXwG5zFBCBp9OGjvi5vAmX52ZS"
+).strip()
+MSTASH_API = os.environ.get("APPSPEC_MSTASH_API", "https://m-stash.com").strip().rstrip("/")
+
+# Upper bound on a client-supplied spec reopened via /api/generations/from-spec.
+SPEC_MAX_BYTES = int(os.environ.get("APPSPEC_SPEC_MAX_BYTES", str(1024 * 1024)))
 
 
 # ── Rate limiter (per-IP sliding window, bounded memory) ─────────────────────
@@ -130,15 +140,30 @@ def check_api_key(request: Request) -> JSONResponse | None:
 # previously half-wired (a per-request nonce was generated but the template
 # never referenced it, and 'unsafe-inline' remained — so the nonce was inert).
 # That dead machinery is removed in favour of one coherent, static policy.
+_MSTASH_SRC = (
+    f" {MSTASH_API}"
+    if MSTASH_APP_KEY.startswith("pk_") and MSTASH_API.startswith("https://")
+    else ""
+)
+
 _CSP_HTML = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com "
-    "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
+    f"https://cdnjs.cloudflare.com https://cdn.jsdelivr.net{_MSTASH_SRC}; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
     "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
     "font-src 'self' https://fonts.gstatic.com; "
     "img-src 'self' data: https://cdn.jsdelivr.net; "
-    "connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://cdn.tailwindcss.com"
+    "connect-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com "
+    f"https://cdn.tailwindcss.com{_MSTASH_SRC}"
+)
+
+# Preview pages render LLM/user-authored specs as HTML. Sandboxing them into an
+# opaque origin keeps their scripts away from the Studio's storage (and the
+# m-stash session token kept there).
+_CSP_PREVIEW = (
+    _CSP_HTML.replace(_MSTASH_SRC, "")
+    + "; sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads"
 )
 
 _CSP_API = "default-src 'none'; frame-ancestors 'none'"
@@ -151,5 +176,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         is_html = "text/html" in response.headers.get("content-type", "")
-        response.headers["Content-Security-Policy"] = _CSP_HTML if is_html else _CSP_API
+        if request.url.path.startswith("/preview/"):
+            csp = _CSP_PREVIEW
+        else:
+            csp = _CSP_HTML if is_html else _CSP_API
+        response.headers["Content-Security-Policy"] = csp
         return response
