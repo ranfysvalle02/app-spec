@@ -132,14 +132,15 @@ AppSpec separates the two things every AI code generation tool conflates: decidi
 | Layer | Who | What |
 |-------|-----|------|
 | **Prompt** | You | One sentence describing the app |
-| **Schema** | Gemini | Structured JSON: entities, fields, endpoints, auth, database engine |
+| **Plan** | Gemini, then you | A short outline (entities, fields, references, roles, notes), checked deterministically; review and edit it before building |
+| **Schema** | Gemini | Structured JSON that implements the approved plan: entities, fields, endpoints, auth, pages |
 | **Validation** | Pydantic | Type checking, cross-reference verification, engine compatibility, safety audit |
 | **Seed Data** | Gemini | 5 realistic records per table/collection (parallel call) |
 | **Adapter** | `db.py` | Translates field types, IDs, docker config per engine |
 | **Code** | Jinja2 | Deterministic templates — same spec in, same code out |
 | **DB Init** | Init scripts | MongoDB JS or PostgreSQL SQL — auto-seeded on `docker compose up` |
 
-The LLM touches two things: the schema and the seed data. Everything else is deterministic. If the LLM produces a bad spec, Pydantic catches it and retries. The LLM cannot opt out of security middleware because it never touches the code. Templates enforce parameterized queries, JWT auth, RBAC, and input validation by construction.
+The LLM touches three things: the plan, the schema, and the seed data. Everything else is deterministic. Planning splits the hard part in two: a small plan is cheap to check and fix (bad references, reserved names, naming rules are fed back to the model), and the full spec is then checked against the approved plan on every attempt. If the model still can't produce a valid spec, or the provider times out, the spec is built directly from the plan, so an approved plan always yields an app. In the studio, each step streams what it's doing (current attempt, what's being fixed, elapsed time), and **Review plan first** (on by default) pauses after planning so you can edit entities and fields; **Edit plan & rebuild** on the results reopens it. The LLM cannot opt out of security middleware because it never touches the code. Templates enforce parameterized queries, JWT auth, RBAC, and input validation by construction.
 
 ## The AppSpec Document
 
@@ -197,7 +198,9 @@ appspec schema                  # Print the AppSpec JSON Schema
 appspec render                  # Generate Markdown docs
 appspec generate --target python-fastapi -o ./output
 appspec targets                 # List all targets
-appspec create "..."            # Full LLM pipeline (prompt → app)
+appspec create "..."            # Full LLM pipeline (prompt → plan → app)
+appspec create "..." --plan-out plan.json   # Stop after planning; edit plan.json…
+appspec create "..." --plan plan.json       # …then build from the edited plan
 appspec seed                    # Generate sample data into appspec.json
 appspec studio                  # Launch the studio web app
 ```

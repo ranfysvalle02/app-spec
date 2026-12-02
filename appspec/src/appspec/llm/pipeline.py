@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Callable
 from typing import Any
 
 try:
@@ -17,11 +18,23 @@ except ImportError:
 from pydantic import ValidationError
 
 from appspec.llm.client import check_litellm, log_usage, resolve_model
-from appspec.llm.prompts import SCHEMA_PROMPT, get_seed_prompt
+from appspec.llm.planning import (
+    AppPlan,
+    check_plan,
+    normalize_plan,
+    plan_conformance,
+    render_plan,
+)
+from appspec.llm.prompts import PLAN_CONTEXT_TEMPLATE, PLAN_PROMPT, SCHEMA_PROMPT, get_seed_prompt
 from appspec.models import (
     AppSpec,
+    AuthSpec,
     CrudOperation,
+    DatabaseConfig,
+    DatabaseEngine,
+    DataField,
     Endpoint,
+    EntitySpec,
     FieldType,
     HttpMethod,
     PageLayout,
@@ -50,6 +63,18 @@ _LLM_TIMEOUT_SECONDS = float(os.getenv("APPSPEC_LLM_TIMEOUT", "180"))
 _MAX_TRANSIENT_ATTEMPTS = 3
 _BACKOFF_BASE_SECONDS = 0.5
 _BACKOFF_CAP_SECONDS = 8.0
+
+ProgressFn = Callable[[str], None]
+
+
+def _no_progress(_message: str) -> None:
+    return None
+
+
+def _retry_note(next_attempt: int, total: int, problems: list[str]) -> str:
+    first = problems[0][:90] if problems else "an unusable response"
+    more = f" (+{len(problems) - 1} more)" if len(problems) > 1 else ""
+    return f"Attempt {next_attempt}/{total}: fixing {first}{more}"
 
 
 async def _acompletion(
@@ -271,34 +296,163 @@ def _ensure_pages(spec: AppSpec) -> AppSpec:
     return AppSpec.from_dict(data)
 
 
+async def create_plan(
+    prompt: str,
+    model: str = "",
+    temperature: float = 0.2,
+    max_retries: int = 2,
+    *,
+    on_progress: ProgressFn | None = None,
+) -> AppPlan:
+    """Break a prompt into a small, checked :class:`AppPlan` (one short LLM call, plus repairs)."""
+    check_litellm()
+    model = resolve_model(model)
+    notify = on_progress or _no_progress
+    total = max_retries + 1
+
+    messages = [
+        {"role": "system", "content": PLAN_PROMPT},
+        {"role": "user", "content": prompt},
+    ]
+    last_error: Exception | None = None
+    notify(f"Asking {model} to outline the app")
+
+    for attempt in range(1, total + 1):
+        response = await _acompletion(
+            model=model, messages=messages, temperature=temperature, response_schema=AppPlan,
+        )
+        log_usage(response, f"plan (attempt {attempt})")
+
+        raw_content = response.choices[0].message.content
+        if not raw_content:
+            last_error = ValueError("LLM returned an empty plan")
+            if attempt < total:
+                notify(_retry_note(attempt + 1, total, ["an empty response"]))
+            continue
+
+        try:
+            plan = normalize_plan(AppPlan.model_validate_json(raw_content))
+            problems = check_plan(plan)
+        except (ValidationError, ValueError) as e:
+            problems = [f"invalid plan JSON: {e}"]
+
+        if not problems:
+            return plan
+
+        last_error = ValueError("Plan has problems: " + "; ".join(problems[:8]))
+        messages.append({"role": "assistant", "content": raw_content})
+        messages.append({
+            "role": "user",
+            "content": "The plan has problems:\n- " + "\n- ".join(problems[:20])
+                       + "\n\nReturn a corrected JSON plan.",
+        })
+        if attempt < total:
+            notify(_retry_note(attempt + 1, total, problems))
+
+    raise last_error or ValueError("Failed to generate a valid plan")
+
+
+def spec_from_plan(plan: AppPlan, engine: str = "mongodb") -> AppSpec:
+    """Build a valid AppSpec straight from a plan, without an LLM.
+
+    Used as the fallback when spec generation keeps failing, so an approved
+    plan always produces an app.
+    """
+    name_by_collection = {e.collection: e.name for e in plan.entities}
+    entities = []
+    for pe in plan.entities:
+        fields = []
+        for pf in pe.fields:
+            ftype = FieldType(pf.type)
+            fields.append(DataField(
+                name=pf.name,
+                type=ftype,
+                required=pf.required,
+                description=pf.description,
+                enum_values=pf.enum_values if ftype == FieldType.ENUM else [],
+                reference=pf.reference if ftype == FieldType.REFERENCE else "",
+                is_filterable=ftype in (FieldType.ENUM, FieldType.REFERENCE, FieldType.BOOLEAN),
+                is_sortable=ftype in (FieldType.DATETIME, FieldType.INTEGER, FieldType.FLOAT),
+            ))
+        relationships = sorted({
+            name_by_collection[pf.reference]
+            for pf in pe.fields
+            if pf.type == "reference"
+            and pf.reference in name_by_collection
+            and name_by_collection[pf.reference] != pe.name
+        })
+        entities.append(EntitySpec(
+            name=pe.name,
+            collection=pe.collection,
+            description=pe.description or f"A {pe.name} record.",
+            fields=fields,
+            relationships=relationships,
+        ))
+
+    roles = list(plan.roles) if plan.auth_enabled else []
+    default_role = next((r for r in roles if r != "admin"), roles[0] if roles else "")
+    spec = AppSpec(
+        app_name=plan.app_name,
+        slug=plan.slug,
+        description=plan.summary,
+        database=DatabaseConfig(engine=DatabaseEngine(engine)),
+        auth=AuthSpec(enabled=plan.auth_enabled, roles=roles, default_role=default_role),
+        entities=entities,
+    )
+    return _ensure_pages(_ensure_endpoints(spec))
+
+
 async def create_spec(
     prompt: str,
     model: str = "",
     temperature: float = 0.2,
     max_retries: int = 3,
+    *,
+    plan: AppPlan | None = None,
+    on_progress: ProgressFn | None = None,
 ) -> AppSpec:
-    """Generate a validated AppSpec document from a prompt."""
+    """Generate a validated AppSpec document from a prompt.
+
+    With an approved ``plan``, the LLM must implement it exactly (checked on
+    every attempt), and if the LLM still fails the spec is built directly from
+    the plan; the result's ``metadata["spec_source"]`` is then ``"plan"``.
+    """
     check_litellm()
     model = resolve_model(model)
+    notify = on_progress or _no_progress
+    total = max_retries + 1
 
+    user_content = (
+        PLAN_CONTEXT_TEMPLATE.format(prompt=prompt, plan=render_plan(plan)) if plan else prompt
+    )
     messages = [
         {"role": "system", "content": SCHEMA_PROMPT},
-        {"role": "user", "content": prompt},
+        {"role": "user", "content": user_content},
     ]
     last_error: Exception | None = None
+    notify(f"Expanding the plan into a full spec with {model}" if plan
+           else f"Asking {model} for a full spec")
 
-    for attempt in range(1, max_retries + 2):
-        response = await _acompletion(
-            model=model,
-            messages=messages,
-            temperature=temperature,
-            response_schema=AppSpec,
-        )
+    for attempt in range(1, total + 1):
+        try:
+            response = await _acompletion(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                response_schema=AppSpec,
+            )
+        except Exception as exc:  # noqa: BLE001 - provider SDKs raise many types
+            if plan is None or (isinstance(exc, _NON_RETRYABLE_ERRORS) and not _is_bad_request(exc)):
+                raise
+            last_error = exc
+            break
         log_usage(response, f"schema (attempt {attempt})")
 
         raw_content = response.choices[0].message.content
         if not raw_content:
             last_error = ValueError("LLM returned empty response")
+            if attempt < total:
+                notify(_retry_note(attempt + 1, total, ["an empty response"]))
             continue
 
         try:
@@ -313,11 +467,15 @@ async def create_spec(
                     "Please fix the issues and return a corrected JSON object."
                 ),
             })
+            if attempt < total:
+                notify(_retry_note(attempt + 1, total, ["JSON that doesn't match the AppSpec schema"]))
             continue
 
-        result = validate(spec)
-        if result.errors:
-            error_msgs = "; ".join(f"{i.path}: {i.message}" for i in result.errors)
+        problems = [f"{i.path}: {i.message}" for i in validate(spec).errors]
+        if plan is not None:
+            problems += plan_conformance(plan, spec)
+        if problems:
+            error_msgs = "; ".join(problems)
             last_error = ValueError(f"Spec validation failed: {error_msgs}")
             messages.append({"role": "assistant", "content": raw_content})
             messages.append({
@@ -327,11 +485,22 @@ async def create_spec(
                     "Please fix all errors and return a corrected JSON object."
                 ),
             })
+            if attempt < total:
+                notify(_retry_note(attempt + 1, total, problems))
             continue
 
         spec = _ensure_endpoints(spec)
         spec = _ensure_pages(spec)
         return spec
+
+    if plan is not None:
+        logger.warning("Spec generation failed (%s); building the spec from the plan", last_error)
+        notify("The model kept failing, so the spec is being built directly from the plan")
+        spec = spec_from_plan(plan)
+        if validate(spec).valid:
+            data = spec.to_dict()
+            data["metadata"]["spec_source"] = "plan"
+            return AppSpec.from_dict(data)
 
     raise last_error or ValueError("Failed to generate a valid AppSpec")
 

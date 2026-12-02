@@ -19,13 +19,24 @@ from appspec.cli.main import console, main, require_llm_credentials
 @click.option("--run", is_flag=True, help="Run docker compose up after generation")
 @click.option("--dry-run", is_flag=True, help="Show what would be generated without writing files")
 @click.option("--no-seed", is_flag=True, help="Skip seed data generation")
+@click.option("--no-plan", is_flag=True,
+              help="Skip the planning step and generate the spec in one LLM call")
+@click.option("--plan-out", "plan_out", default=None, type=click.Path(dir_okay=False),
+              help="Write the generated plan to this JSON file and stop, so you can edit it")
+@click.option("--plan", "plan_path", default=None, type=click.Path(exists=True, dir_okay=False),
+              help="Build from a (possibly edited) plan JSON file instead of planning again")
 def create(prompt: str, target: str, output: str | None, model: str | None, run: bool,
-           dry_run: bool, no_seed: bool):
+           dry_run: bool, no_seed: bool, no_plan: bool, plan_out: str | None,
+           plan_path: str | None):
     """Generate a full app from a natural language description."""
     import asyncio
 
+    if plan_path and (plan_out or no_plan):
+        console.print("[red]--plan can't be combined with --plan-out or --no-plan.[/red]")
+        sys.exit(2)
+
     try:
-        from appspec.llm import create_sample_data, create_spec
+        from appspec.llm import create_plan, create_sample_data, create_spec
         from appspec.llm.client import check_litellm, resolve_model
         check_litellm()
     except ImportError:
@@ -34,6 +45,8 @@ def create(prompt: str, target: str, output: str | None, model: str | None, run:
             "Install with: [bold]pip install appspec\\[llm][/bold]"
         )
         sys.exit(1)
+
+    plan = _load_plan(plan_path) if plan_path else None
 
     model = resolve_model(model)
     require_llm_credentials(model)
@@ -45,23 +58,73 @@ def create(prompt: str, target: str, output: str | None, model: str | None, run:
     # first loop and warns about unawaited coroutines if a second one is used.
     loop = asyncio.new_event_loop()
     try:
-        spec = _run_create(loop, create_spec, create_sample_data, prompt, model, no_seed)
+        if plan is None and not no_plan:
+            plan = _run_plan(loop, create_plan, prompt, model)
+            if plan_out:
+                Path(plan_out).write_text(plan.model_dump_json(indent=2) + "\n", encoding="utf-8")
+                console.print(f"\n[green]Wrote plan to {plan_out}[/green]")
+                console.print(f'Edit it, then run: [bold]appspec create "{prompt}" --plan {plan_out}[/bold]')
+                return
+        spec = _run_create(loop, create_spec, create_sample_data, prompt, model, no_seed, plan)
     finally:
         loop.close()
 
     _write_outputs(spec, target, output, run, dry_run)
 
 
-def _run_create(loop, create_spec, create_sample_data, prompt: str, model: str, no_seed: bool):
-    with console.status("[bold green]Generating AppSpec via LLM..."):
+def _load_plan(path: str):
+    from pydantic import ValidationError
+
+    from appspec.llm.planning import AppPlan, check_plan, normalize_plan
+
+    try:
+        plan = normalize_plan(AppPlan.model_validate_json(Path(path).read_text(encoding="utf-8")))
+    except (ValidationError, ValueError) as e:
+        console.print(f"[red]Could not read plan {path}:[/red] {e}")
+        sys.exit(1)
+    problems = check_plan(plan)
+    if problems:
+        console.print(f"[red]The plan in {path} needs fixes:[/red]")
+        for p in problems:
+            console.print(f"  [red]-[/red] {p}")
+        sys.exit(1)
+    return plan
+
+
+def _run_plan(loop, create_plan, prompt: str, model: str):
+    with console.status("[bold green]Planning the app...") as status:
         try:
-            spec = loop.run_until_complete(create_spec(prompt, model=model))
+            plan = loop.run_until_complete(create_plan(
+                prompt, model=model,
+                on_progress=lambda msg: status.update(f"[bold green]{msg}..."),
+            ))
+        except Exception as e:  # noqa: BLE001 - CLI boundary for provider errors
+            console.print(f"[red]Planning failed:[/red] {e}")
+            sys.exit(1)
+
+    console.print(f"[green]Plan:[/green] {plan.app_name} — {len(plan.entities)} entities")
+    for ent in plan.entities:
+        console.print(f"  [dim]{ent.name}: {', '.join(f.name for f in ent.fields)}[/dim]")
+    return plan
+
+
+def _run_create(loop, create_spec, create_sample_data, prompt: str, model: str, no_seed: bool,
+                plan=None):
+    with console.status("[bold green]Generating AppSpec via LLM...") as status:
+        try:
+            spec = loop.run_until_complete(create_spec(
+                prompt, model=model, plan=plan,
+                on_progress=lambda msg: status.update(f"[bold green]{msg}..."),
+            ))
         except Exception as e:  # noqa: BLE001 - CLI boundary for provider errors
             console.print(f"[red]LLM generation failed:[/red] {e}")
             sys.exit(1)
 
     console.print(f"[green]Generated spec:[/green] {spec.app_name} ({spec.slug})")
     console.print(f"  Entities: {len(spec.entities)}, Endpoints: {len(spec.endpoints)}")
+    if spec.metadata.get("spec_source") == "plan":
+        console.print("[yellow]The model's spec kept failing checks, so it was built "
+                      "directly from the plan.[/yellow]")
 
     from appspec.validation import validate as run_validate
 

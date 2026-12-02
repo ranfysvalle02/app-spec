@@ -265,6 +265,202 @@ class TestProviderResilience:
         assert "GEMINI_API_KEY" in result.output
 
 
+MOCK_PLAN = {
+    "app_name": "Vet Clinic",
+    "slug": "vet-clinic",
+    "summary": "Veterinary clinic with patients and owners",
+    "auth_enabled": True,
+    "roles": ["vet", "admin"],
+    "entities": [
+        {"name": "Owner", "collection": "owners", "description": "A pet owner", "fields": [
+            {"name": "name", "type": "string", "required": True},
+            {"name": "email", "type": "email", "required": True},
+            {"name": "phone", "type": "string"},
+        ]},
+        {"name": "Patient", "collection": "patients", "description": "An animal patient", "fields": [
+            {"name": "name", "type": "string", "required": True},
+            {"name": "species", "type": "enum", "enum_values": ["dog", "cat", "bird"]},
+            {"name": "owner_id", "type": "reference", "reference": "owners", "required": True},
+            {"name": "weight_kg", "type": "float"},
+        ]},
+    ],
+    "notes": [],
+}
+
+
+def _plan():
+    from appspec.llm.planning import AppPlan
+    return AppPlan.model_validate(MOCK_PLAN)
+
+
+class TestPlanning:
+    """Plan step: small checked outline, plan-guided spec, and deterministic fallback."""
+
+    def test_check_plan_reports_actionable_problems(self):
+        from appspec.llm.planning import AppPlan, check_plan
+
+        bad = json.loads(json.dumps(MOCK_PLAN))
+        bad["slug"] = "Vet Clinic"
+        bad["entities"][1]["fields"][2]["reference"] = "people"
+        bad["entities"][0]["fields"].append({"name": "created_at", "type": "datetime"})
+        bad["entities"][0]["fields"][0]["required"] = False
+        bad["entities"][0]["fields"][1]["required"] = False
+        problems = check_plan(AppPlan.model_validate(bad))
+        text = "\n".join(problems)
+        assert "kebab-case" in text
+        assert "unknown collection 'people'" in text
+        assert "'created_at' is reserved" in text
+        assert "Owner: mark at least one non-reference field as required" in text
+        assert check_plan(_plan()) == []
+
+    def test_normalize_fills_safe_defaults(self):
+        from appspec.llm.planning import AppPlan, normalize_plan
+
+        raw = json.loads(json.dumps(MOCK_PLAN))
+        raw["roles"] = []
+        raw["entities"][0]["collection"] = ""
+        raw["entities"][1]["fields"][1]["enum_values"] = ["dog", " dog ", "cat"]
+        plan = normalize_plan(AppPlan.model_validate(raw))
+        assert plan.roles == ["admin", "member"]
+        assert plan.entities[0].collection == "owners"
+        assert plan.entities[1].fields[1].enum_values == ["dog", "cat"]
+
+    def test_spec_from_plan_is_valid_and_complete(self):
+        from appspec.llm.pipeline import spec_from_plan
+
+        spec = spec_from_plan(_plan(), "postgresql")
+        assert validate(spec).valid
+        assert spec.database.engine.value == "postgresql"
+        assert [e.name for e in spec.entities] == ["Owner", "Patient"]
+        assert spec.entities[1].relationships == ["Owner"]
+        assert len(spec.endpoints) == 10
+        assert spec.ui.pages
+        assert spec.auth.default_role == "vet"
+
+    def test_plan_from_spec_drops_reserved_fields(self):
+        from appspec.llm.planning import check_plan, plan_from_spec
+
+        plan = plan_from_spec(AppSpec.from_json(MOCK_SCHEMA_RESPONSE))
+        assert all(f.name != "created_at" for e in plan.entities for f in e.fields)
+        assert check_plan(plan) == []
+
+    @pytest.mark.asyncio
+    async def test_create_plan_repairs_problems(self):
+        from appspec.llm.pipeline import create_plan
+
+        broken = json.loads(json.dumps(MOCK_PLAN))
+        broken["entities"][1]["fields"][2]["reference"] = "people"
+        mock = AsyncMock(side_effect=[
+            _mock_response(json.dumps(broken)), _mock_response(json.dumps(MOCK_PLAN)),
+        ])
+        progress: list[str] = []
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = mock
+            plan = await create_plan("A vet clinic", model="test-model", on_progress=progress.append)
+
+        assert [e.name for e in plan.entities] == ["Owner", "Patient"]
+        assert mock.await_count == 2
+        assert "unknown collection 'people'" in mock.await_args.kwargs["messages"][-1]["content"]
+        assert any(p.startswith("Attempt 2/3") for p in progress)
+
+    @pytest.mark.asyncio
+    async def test_create_spec_with_plan_sends_plan_and_checks_conformance(self):
+        from appspec.llm.pipeline import create_spec
+
+        missing_field = json.loads(MOCK_SCHEMA_RESPONSE)
+        missing_field["entities"][0]["fields"] = [
+            f for f in missing_field["entities"][0]["fields"] if f["name"] != "phone"
+        ]
+        mock = AsyncMock(side_effect=[
+            _mock_response(json.dumps(missing_field)), _mock_response(MOCK_SCHEMA_RESPONSE),
+        ])
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = mock
+            spec = await create_spec("A vet clinic", model="test-model", plan=_plan())
+
+        first_user_msg = mock.await_args_list[0].kwargs["messages"][1]["content"]
+        assert "Approved plan (authoritative)" in first_user_msg
+        assert "owner_id: reference -> owners, required" in first_user_msg
+        assert "Field 'Owner.phone' from the approved plan is missing" in (
+            mock.await_args.kwargs["messages"][-1]["content"])
+        assert "spec_source" not in spec.metadata
+
+    @pytest.mark.asyncio
+    async def test_create_spec_falls_back_to_plan_when_llm_keeps_failing(self):
+        from appspec.llm.pipeline import create_spec
+
+        mock = AsyncMock(return_value=_mock_response('{"garbage": true}'))
+        progress: list[str] = []
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = mock
+            spec = await create_spec("A vet clinic", model="test-model", max_retries=1,
+                                     plan=_plan(), on_progress=progress.append)
+
+        assert spec.metadata["spec_source"] == "plan"
+        assert validate(spec).valid
+        assert "built directly from the plan" in progress[-1]
+
+    @pytest.mark.asyncio
+    async def test_create_spec_falls_back_to_plan_on_provider_timeout(self, monkeypatch):
+        from appspec.llm import pipeline
+        from appspec.llm.pipeline import create_spec
+
+        monkeypatch.setattr(pipeline, "_BACKOFF_BASE_SECONDS", 0)
+        mock = AsyncMock(side_effect=TimeoutError("thinking model took too long"))
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = mock
+            spec = await create_spec("A vet clinic", model="test-model", plan=_plan())
+
+        assert spec.metadata["spec_source"] == "plan"
+
+    @pytest.mark.asyncio
+    async def test_create_spec_with_plan_still_fails_fast_on_auth_error(self):
+        import litellm
+
+        from appspec.llm.pipeline import create_spec
+
+        auth_err = litellm.AuthenticationError(
+            message="API key not valid", llm_provider="gemini", model="gemini/x"
+        )
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = AsyncMock(side_effect=auth_err)
+            with pytest.raises(litellm.AuthenticationError):
+                await create_spec("A vet clinic", model="test-model", plan=_plan())
+
+    def test_cli_plan_out_then_plan(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from appspec.cli.main import main
+
+        monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+        plan_file = tmp_path / "plan.json"
+        runner = CliRunner()
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = AsyncMock(return_value=_mock_response(json.dumps(MOCK_PLAN)))
+            result = runner.invoke(main, ["create", "A vet clinic", "--model", "gemini/x",
+                                          "--plan-out", str(plan_file)])
+        assert result.exit_code == 0, result.output
+        assert json.loads(plan_file.read_text())["slug"] == "vet-clinic"
+
+        edited = json.loads(plan_file.read_text())
+        edited["entities"][0]["fields"].append({"name": "address", "type": "text"})
+        plan_file.write_text(json.dumps(edited))
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = AsyncMock(return_value=_mock_response('{"garbage": true}'))
+            result = runner.invoke(main, ["create", "A vet clinic", "--model", "gemini/x",
+                                          "--plan", str(plan_file), "--no-seed", "--dry-run"])
+        assert result.exit_code == 0, result.output
+        assert "built directly from the plan" in result.output
+
+        bad = json.loads(plan_file.read_text())
+        bad["entities"][1]["fields"][2]["reference"] = "nowhere"
+        plan_file.write_text(json.dumps(bad))
+        result = runner.invoke(main, ["create", "A vet clinic", "--model", "gemini/x",
+                                      "--plan", str(plan_file), "--dry-run"])
+        assert result.exit_code == 1
+        assert "unknown collection 'nowhere'" in result.output
+
+
 class TestCreateSampleData:
     """Tests for create_sample_data (seed data generation)."""
 

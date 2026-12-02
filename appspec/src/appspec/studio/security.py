@@ -37,6 +37,9 @@ MSTASH_API = os.environ.get("APPSPEC_MSTASH_API", "https://m-stash.com").strip()
 # Upper bound on a client-supplied spec reopened via /api/generations/from-spec.
 SPEC_MAX_BYTES = int(os.environ.get("APPSPEC_SPEC_MAX_BYTES", str(1024 * 1024)))
 
+# Upper bound on a user-edited plan sent back to /generate/stream.
+PLAN_MAX_BYTES = int(os.environ.get("APPSPEC_PLAN_MAX_BYTES", str(64 * 1024)))
+
 
 # ── Rate limiter (per-IP sliding window, bounded memory) ─────────────────────
 
@@ -100,18 +103,21 @@ _INJECTION_PATTERNS = [
 _ALLOWED_CHARS = re.compile(r"[^\x20-\x7E\n\t\u00C0-\u024F\u0400-\u04FF]")
 
 
+def looks_like_injection(text: str) -> bool:
+    return any(pat.search(text) for pat in _INJECTION_PATTERNS)
+
+
 def sanitize_prompt(prompt: str) -> tuple[str, str | None]:
     """Clean and validate a user prompt. Returns ``(cleaned, error_or_None)``."""
     prompt = prompt.strip()
     if not prompt:
         return prompt, "Prompt cannot be empty"
 
-    for pat in _INJECTION_PATTERNS:
-        if pat.search(prompt):
-            return "", (
-                "That prompt looks like an injection attempt. "
-                "Please describe an application instead."
-            )
+    if looks_like_injection(prompt):
+        return "", (
+            "That prompt looks like an injection attempt. "
+            "Please describe an application instead."
+        )
 
     lines = prompt.splitlines()
     if len(lines) > PROMPT_MAX_LINES:

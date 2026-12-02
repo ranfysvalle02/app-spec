@@ -132,6 +132,11 @@ tailwind.config = {
 
   /* Button press */
   .btn-press:active { transform: scale(0.97); }
+  .plan-input { width:100%; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:0.5rem; padding:0.375rem 0.625rem; font-size:12px; color:#e4e4e7; transition:border-color .15s ease; }
+  .plan-input:focus { outline:none; border-color:rgba(99,102,241,0.55); }
+  .plan-input:disabled { opacity:.35; }
+  select.plan-input option { background:#18181b; }
+  .plan-label { font-size:10px; font-weight:600; color:#71717a; text-transform:uppercase; letter-spacing:.08em; }
 
   /* Gradient text */
   .grad-text { background: linear-gradient(135deg, #818cf8, #34d399); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
@@ -374,6 +379,11 @@ tailwind.config = {
             <span id="recipe-db" class="text-zinc-300 font-medium">MongoDB</span>
           </div>
         </div>
+        <label class="flex items-center gap-2 text-[11px] text-zinc-400 shrink-0 cursor-pointer select-none"
+          title="Generate a short plan first so you can check and edit it before the full build">
+          <input id="review-plan-toggle" type="checkbox" checked class="accent-indigo-500 w-3.5 h-3.5">
+          Review plan first
+        </label>
         <button id="generate-btn" onclick="startGeneration()"
           class="btn-press relative group bg-gradient-to-r from-accent to-indigo-500 hover:from-accent-dim hover:to-indigo-600 text-white text-sm font-semibold px-7 py-3 rounded-xl transition-all duration-300 shadow-lg shadow-accent/20 hover:shadow-accent/30 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none shrink-0">
           <span id="btn-text" class="relative z-10">Generate</span>
@@ -397,6 +407,56 @@ tailwind.config = {
     <section id="pipeline-section" class="hidden space-y-3 reveal">
       <h2 class="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">Pipeline</h2>
       <div id="pipeline-steps" class="space-y-2"></div>
+    </section>
+
+    <!-- ═══ Plan review ═══ -->
+    <section id="plan-section" class="hidden animate-fade-up">
+      <div class="glass rounded-2xl p-5 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold text-zinc-100">Review the plan</h2>
+            <p class="text-[11px] text-zinc-500 mt-0.5">Edit anything, then build. The spec, sample data, and code will follow this plan exactly.</p>
+          </div>
+          <span id="plan-stats" class="text-[10px] text-zinc-500 font-mono tabular-nums shrink-0 mt-1"></span>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-3">
+          <label class="block space-y-1"><span class="plan-label">App name</span>
+            <input id="plan-app-name" class="plan-input" maxlength="80"></label>
+          <label class="block space-y-1"><span class="plan-label">Slug</span>
+            <input id="plan-slug" class="plan-input font-mono" maxlength="60" placeholder="kebab-case"></label>
+          <div class="space-y-1">
+            <label class="flex items-center gap-2 plan-label cursor-pointer">
+              <input id="plan-auth" type="checkbox" class="accent-indigo-500 w-3 h-3"> Sign-in &amp; roles
+            </label>
+            <input id="plan-roles" class="plan-input font-mono" placeholder="admin, member">
+          </div>
+        </div>
+        <label class="block space-y-1"><span class="plan-label">Summary</span>
+          <textarea id="plan-summary" rows="2" maxlength="400" class="plan-input resize-y"></textarea></label>
+
+        <div class="space-y-1">
+          <div class="plan-label">Entities</div>
+          <div id="plan-entities" class="space-y-3"></div>
+          <button type="button" onclick="addPlanEntity()"
+            class="text-[11px] font-semibold text-accent-bright hover:text-white transition-colors mt-1">+ Add entity</button>
+        </div>
+
+        <label class="block space-y-1"><span class="plan-label">Notes &amp; extra requirements <span class="normal-case font-normal text-zinc-600">(one per line)</span></span>
+          <textarea id="plan-notes" rows="2" class="plan-input resize-y" placeholder="e.g. Appointments are 30 minutes long"></textarea></label>
+
+        <div id="plan-errors" class="hidden text-[11px] text-red-300 bg-red-500/[0.06] border border-red-500/20 rounded-lg px-3 py-2"></div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button type="button" onclick="discardPlan()"
+            class="text-[11px] text-zinc-500 hover:text-zinc-300 px-2 py-1.5 transition-colors">Start over</button>
+          <button type="button" onclick="regeneratePlan()"
+            class="btn-press text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-white/[0.08] text-zinc-300 hover:bg-white/[0.05] transition-colors">Regenerate plan</button>
+          <button type="button" id="plan-build-btn" onclick="buildFromPlan()"
+            class="btn-press text-xs font-semibold px-4 py-2 rounded-lg bg-gradient-to-r from-accent to-indigo-500 text-white shadow-lg shadow-accent/20 disabled:opacity-40">Build app</button>
+        </div>
+        <datalist id="plan-collections"></datalist>
+      </div>
     </section>
 
     <!-- ═══ Results ═══ -->
@@ -442,6 +502,12 @@ tailwind.config = {
             </div>
             <div class="text-[10px] text-zinc-500 leading-relaxed">Get the complete project &mdash; <span class="font-mono">docker compose up</span> and go</div>
           </a>
+        </div>
+
+        <div id="edit-plan-row" class="hidden items-center justify-between gap-3 pt-3 border-t border-white/[0.04]">
+          <div class="text-[11px] text-zinc-500">Want different entities or fields? Change the plan and rebuild.</div>
+          <button onclick="editPlanAndRebuild()"
+            class="btn-press shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-accent/15 border border-accent/30 text-accent-bright hover:bg-accent/25 transition-colors">Edit plan &amp; rebuild</button>
         </div>
 
         <div id="save-row" class="hidden items-center justify-between gap-3 pt-3 border-t border-white/[0.04]">
@@ -689,9 +755,12 @@ let currentFiles = {};
 let currentStack = 'python-fastapi';
 let stepTimers = {};
 let generationFailed = false;
+let currentPlan = null;
 
 function showGenerationResult(d) {
+  if (d.plan) currentPlan = d.plan;
   if (d.files) {
+    _show(document.getElementById('edit-plan-row'), 'flex', !!currentPlan);
     currentFiles = d.files;
     currentSessionId = d.session_id;
     const count = Object.keys(d.files).length;
@@ -729,16 +798,18 @@ const ICONS = {
 };
 
 const STEP_META = {
-  schema:   { label: 'Schema Generation',   desc: 'LLM produces a structured JSON spec from your prompt' },
+  plan:     { label: 'Plan',                desc: 'LLM breaks your prompt into entities, fields, and relationships, checked before anything is built' },
+  schema:   { label: 'Schema Generation',   desc: 'LLM expands the plan into a full JSON spec, checked against the plan' },
   validate: { label: 'Validation',           desc: 'Pydantic checks types, cross-references, naming, and safety' },
   seed:     { label: 'Seed Data',            desc: 'LLM generates realistic sample records for each entity' },
   codegen:  { label: 'Code Generation',      desc: 'Jinja2 templates produce deterministic source files' },
 };
 
 let generationTick = null;
-const STEP_PROGRESS = { schema: 24, validate: 48, seed: 72, codegen: 92 };
+const STEP_PROGRESS = { plan: 12, schema: 40, validate: 58, seed: 76, codegen: 92 };
 const STEP_COPY = {
-  schema: "Translating your idea into structured JSON",
+  plan: "Breaking your idea into a plan",
+  schema: "Expanding the plan into a full spec",
   validate: "Verifying schema integrity and references",
   seed: "Synthesizing realistic sample records",
   codegen: "Rendering deterministic production files",
@@ -779,7 +850,7 @@ function updateRecipeBar() {
   }
 }
 
-function setGenerationMood(active) {
+function setGenerationMood(active, verb = 'Generating') {
   const btn = document.getElementById('generate-btn');
   const btnText = document.getElementById('btn-text');
   const stage = document.getElementById('generation-stage');
@@ -800,7 +871,7 @@ function setGenerationMood(active) {
     let frame = 0;
     generationTick = setInterval(() => {
       frame = (frame + 1) % 4;
-      btnText.textContent = `Generating${'.'.repeat(frame)}`;
+      btnText.textContent = `${verb}${'.'.repeat(frame)}`;
     }, 400);
     return;
   }
@@ -827,6 +898,13 @@ function setStage(step, status) {
     progress.classList.add('bg-red-400');
     percent.textContent = '100%';
     text.textContent = 'Generation interrupted';
+    return;
+  }
+
+  if (status === 'review') {
+    progress.style.width = '20%';
+    percent.textContent = '20%';
+    text.textContent = 'Plan ready \u2014 review and edit it below, then build';
     return;
   }
 
@@ -867,7 +945,9 @@ function addStep(id, status, detail, extras) {
 
   const elapsed = ((Date.now() - stepTimers[id]) / 1000).toFixed(1);
   const isTerminal = ['done','error','warning'].includes(status);
-  const timerHtml = isTerminal ? `<span class="text-[10px] text-zinc-600 font-mono tabular-nums">${elapsed}s</span>` : '';
+  const timerHtml = isTerminal
+    ? `<span class="text-[10px] text-zinc-600 font-mono tabular-nums">${elapsed}s</span>`
+    : `<span class="step-live text-[10px] text-accent-bright/70 font-mono tabular-nums" data-start="${stepTimers[id]}">${Math.floor((Date.now() - stepTimers[id]) / 1000)}s</span>`;
 
   const colors = {
     running: { border: 'border-accent/20', bg: 'bg-accent/[0.04]' },
@@ -906,6 +986,12 @@ function addStep(id, status, detail, extras) {
     </div>
   `;
 }
+
+setInterval(() => {
+  document.querySelectorAll('.step-live').forEach((el) => {
+    el.textContent = `${Math.floor((Date.now() - Number(el.dataset.start)) / 1000)}s`;
+  });
+}, 1000);
 
 /* ── File modal ────────────────────────────────────────────────────── */
 
@@ -1225,15 +1311,37 @@ function toggleHero() {
 
 /* ── Generation ────────────────────────────────────────────────────── */
 
+const REVIEW_PLAN_KEY = 'appspec.reviewPlan';
+(function initReviewToggle() {
+  const toggle = document.getElementById('review-plan-toggle');
+  try { if (localStorage.getItem(REVIEW_PLAN_KEY) === '0') toggle.checked = false; } catch (_e) {}
+  toggle.addEventListener('change', () => {
+    try { localStorage.setItem(REVIEW_PLAN_KEY, toggle.checked ? '1' : '0'); } catch (_e) {}
+  });
+})();
+
+function _generationChoices() {
+  return {
+    engine: document.querySelector('input[name="engine"]:checked').value,
+    stack: document.querySelector('input[name="stack"]:checked').value,
+  };
+}
+
 function startGeneration() {
   const prompt = document.getElementById('prompt').value.trim();
   if (!prompt) { document.getElementById('prompt').focus(); return; }
-  const engine = document.querySelector('input[name="engine"]:checked').value;
-  const stack = document.querySelector('input[name="stack"]:checked').value;
+  const planOnly = document.getElementById('review-plan-toggle').checked;
+  runGeneration({ prompt, ..._generationChoices(), plan_only: planOnly });
+}
 
+function runGeneration(body) {
   const btn = document.getElementById('generate-btn');
+  const buildBtn = document.getElementById('plan-build-btn');
+  const building = !!body.plan;
+  let planReady = false;
   btn.disabled = true;
-  setGenerationMood(true);
+  buildBtn.disabled = true;
+  setGenerationMood(true, body.plan_only ? 'Planning' : (building ? 'Building' : 'Generating'));
 
   collapseHero();
 
@@ -1243,15 +1351,23 @@ function startGeneration() {
   document.getElementById('generation-stage').classList.remove('hidden');
   document.getElementById('generation-stage').classList.add('visible');
   document.getElementById('pipeline-steps').innerHTML = '';
+  if (!building) document.getElementById('plan-section').classList.add('hidden');
   currentFiles = {};
   currentSessionId = null;
-  currentStack = stack;
+  currentStack = body.stack;
   stepTimers = {};
   generationFailed = false;
   resetSaveButton();
-  setStage('schema', 'running');
+  setStage(building ? 'schema' : 'plan', 'running');
+
+  function finish() {
+    btn.disabled = false;
+    buildBtn.disabled = false;
+    setGenerationMood(false);
+  }
 
   function handleEvent(d) {
+    if (d.plan_ready) planReady = true;
     if (d.step) {
       addStep(d.step, d.status || 'running', d.detail || '', d.extras || null);
       setStage(d.step, d.status || 'running');
@@ -1281,31 +1397,41 @@ function startGeneration() {
       }
     }
     if (d.done) {
-      btn.disabled = false;
-      setGenerationMood(false);
-      if (!generationFailed) {
-        setStage('codegen', 'done');
-        setTimeout(() => {
-          const actions = document.getElementById('actions-section');
-          if (actions) actions.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 400);
+      finish();
+      if (generationFailed) return;
+      if (planReady && currentPlan) {
+        setStage('plan', 'review');
+        showPlanEditor(currentPlan);
+        return;
       }
+      setStage('codegen', 'done');
+      setTimeout(() => {
+        const actions = document.getElementById('actions-section');
+        if (actions) actions.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 400);
     }
   }
 
   fetch('/generate/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, engine, stack }),
+    body: JSON.stringify(body),
   }).then(async (res) => {
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }));
       generationFailed = true;
+      finish();
+      if (building && Array.isArray(err.details)) {
+        document.getElementById('pipeline-section').classList.add('hidden');
+        document.getElementById('generation-stage').classList.add('hidden');
+        showPlanErrors(err.error, err.details);
+        return;
+      }
+      setStage(null, 'error');
       addStep('error', 'error', err.error || 'Server error');
-      btn.disabled = false;
-      setGenerationMood(false);
       return;
     }
+    if (building) document.getElementById('plan-section').classList.add('hidden');
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -1324,12 +1450,195 @@ function startGeneration() {
       try { handleEvent(JSON.parse(buffer.slice(6))); } catch(_e) {}
     }
   }).catch(() => {
-    btn.disabled = false;
     generationFailed = true;
-    setGenerationMood(false);
-    setStage('schema', 'error');
+    finish();
+    setStage(null, 'error');
     addStep('error', 'error', 'Connection to server lost');
   });
+}
+
+/* ── Plan review & editing ─────────────────────────────────────────── */
+
+const PLAN_TYPES = ['string', 'text', 'integer', 'float', 'boolean', 'datetime', 'email', 'enum', 'reference', 'array'];
+
+function _planFieldRow(f) {
+  const extra = f.type === 'enum' ? (f.enum_values || []).join(', ') : (f.type === 'reference' ? (f.reference || '') : '');
+  return `<div class="plan-field grid grid-cols-12 gap-1.5 items-center">
+    <input class="plan-input col-span-3 font-mono" data-k="name" value="${_escAttr(f.name || '')}" placeholder="field_name" aria-label="Field name">
+    <select class="plan-input col-span-2" data-k="type" aria-label="Field type">${PLAN_TYPES.map((t) =>
+      `<option value="${t}"${t === f.type ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    <input class="plan-input col-span-3 font-mono" data-k="extra" value="${_escAttr(extra)}" aria-label="Enum values or referenced collection">
+    <input class="plan-input col-span-2" data-k="description" value="${_escAttr(f.description || '')}" placeholder="description" aria-label="Field description">
+    <label class="col-span-1 flex items-center justify-center gap-1 text-[10px] text-zinc-500 cursor-pointer" title="Required">
+      <input type="checkbox" data-k="required" class="accent-indigo-500 w-3 h-3"${f.required ? ' checked' : ''}>req</label>
+    <button type="button" data-action="remove-field" class="col-span-1 text-zinc-600 hover:text-red-300 text-sm leading-none transition-colors" title="Remove field" aria-label="Remove field">&times;</button>
+  </div>`;
+}
+
+function _planEntityCard(e) {
+  return `<div class="plan-entity rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 space-y-2">
+    <div class="plan-entity-head grid grid-cols-12 gap-1.5 items-center">
+      <input class="plan-input col-span-3 font-semibold" data-k="name" value="${_escAttr(e.name || '')}" placeholder="EntityName" aria-label="Entity name">
+      <input class="plan-input col-span-3 font-mono" data-k="collection" value="${_escAttr(e.collection || '')}" placeholder="collection_name" aria-label="Collection">
+      <input class="plan-input col-span-5" data-k="description" value="${_escAttr(e.description || '')}" placeholder="What this entity represents" aria-label="Entity description">
+      <button type="button" data-action="remove-entity" class="col-span-1 text-[10px] text-zinc-600 hover:text-red-300 transition-colors">Remove</button>
+    </div>
+    <div class="grid grid-cols-12 gap-1.5 px-1 text-[9px] font-semibold uppercase tracking-wider text-zinc-600">
+      <span class="col-span-3">Field</span><span class="col-span-2">Type</span><span class="col-span-3">Values / reference</span><span class="col-span-2">Description</span>
+    </div>
+    <div class="plan-fields space-y-1.5">${(e.fields || []).map(_planFieldRow).join('')}</div>
+    <button type="button" data-action="add-field" class="text-[10px] font-semibold text-zinc-500 hover:text-accent-bright transition-colors">+ Add field</button>
+  </div>`;
+}
+
+function _syncFieldExtra(row) {
+  const type = row.querySelector('[data-k="type"]').value;
+  const extra = row.querySelector('[data-k="extra"]');
+  extra.disabled = type !== 'enum' && type !== 'reference';
+  extra.placeholder = type === 'enum' ? 'value_a, value_b' : (type === 'reference' ? 'target collection' : '\u2014');
+  if (type === 'reference') extra.setAttribute('list', 'plan-collections');
+  else extra.removeAttribute('list');
+  if (extra.disabled) extra.value = '';
+}
+
+function _refreshPlanMeta() {
+  const cols = [...document.querySelectorAll('#plan-entities .plan-entity-head [data-k="collection"]')]
+    .map((i) => i.value.trim()).filter(Boolean);
+  document.getElementById('plan-collections').innerHTML =
+    cols.map((c) => `<option value="${_escAttr(c)}"></option>`).join('');
+  const entities = document.querySelectorAll('#plan-entities .plan-entity').length;
+  const fields = document.querySelectorAll('#plan-entities .plan-field').length;
+  document.getElementById('plan-stats').textContent =
+    `${entities} entit${entities === 1 ? 'y' : 'ies'} \u00b7 ${fields} field${fields === 1 ? '' : 's'}`;
+  const auth = document.getElementById('plan-auth').checked;
+  document.getElementById('plan-roles').disabled = !auth;
+}
+
+function showPlanEditor(plan) {
+  currentPlan = plan;
+  document.getElementById('plan-app-name').value = plan.app_name || '';
+  document.getElementById('plan-slug').value = plan.slug || '';
+  document.getElementById('plan-summary').value = plan.summary || '';
+  document.getElementById('plan-auth').checked = !!plan.auth_enabled;
+  document.getElementById('plan-roles').value = (plan.roles || []).join(', ');
+  document.getElementById('plan-notes').value = (plan.notes || []).join('\n');
+  const list = document.getElementById('plan-entities');
+  list.innerHTML = (plan.entities || []).map(_planEntityCard).join('');
+  list.querySelectorAll('.plan-field').forEach(_syncFieldExtra);
+  _refreshPlanMeta();
+  document.getElementById('plan-errors').classList.add('hidden');
+  const section = document.getElementById('plan-section');
+  section.classList.remove('hidden');
+  setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+}
+
+function showPlanErrors(title, details) {
+  const box = document.getElementById('plan-errors');
+  box.innerHTML = `<div class="font-semibold mb-1">${_esc(title || 'The plan needs a few fixes')}</div>` +
+    `<ul class="list-disc pl-4 space-y-0.5">${(details || []).map((d) => `<li>${_esc(d)}</li>`).join('')}</ul>`;
+  box.classList.remove('hidden');
+  document.getElementById('plan-section').classList.remove('hidden');
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function collectPlan() {
+  const val = (id) => document.getElementById(id).value.trim();
+  const auth = document.getElementById('plan-auth').checked;
+  const split = (s, sep) => s.split(sep).map((x) => x.trim()).filter(Boolean);
+  return {
+    app_name: val('plan-app-name'),
+    slug: val('plan-slug'),
+    summary: val('plan-summary'),
+    auth_enabled: auth,
+    roles: auth ? split(val('plan-roles'), ',') : [],
+    notes: split(document.getElementById('plan-notes').value, '\n'),
+    entities: [...document.querySelectorAll('#plan-entities .plan-entity')].map((card) => {
+      const head = (k) => card.querySelector(`.plan-entity-head [data-k="${k}"]`).value.trim();
+      return {
+        name: head('name'),
+        collection: head('collection'),
+        description: head('description'),
+        fields: [...card.querySelectorAll('.plan-field')].map((row) => {
+          const get = (k) => row.querySelector(`[data-k="${k}"]`);
+          const type = get('type').value;
+          const extra = get('extra').value.trim();
+          return {
+            name: get('name').value.trim(),
+            type,
+            required: get('required').checked,
+            description: get('description').value.trim(),
+            enum_values: type === 'enum' ? split(extra, ',') : [],
+            reference: type === 'reference' ? extra : '',
+          };
+        }),
+      };
+    }),
+  };
+}
+
+function addPlanEntity() {
+  const list = document.getElementById('plan-entities');
+  list.insertAdjacentHTML('beforeend', _planEntityCard({
+    name: '', collection: '', description: '',
+    fields: [{ name: 'name', type: 'string', required: true, description: '' }],
+  }));
+  list.querySelectorAll('.plan-entity:last-child .plan-field').forEach(_syncFieldExtra);
+  _refreshPlanMeta();
+  list.querySelector('.plan-entity:last-child .plan-entity-head input').focus();
+}
+
+document.getElementById('plan-entities').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+  const card = btn.closest('.plan-entity');
+  if (btn.dataset.action === 'remove-entity') card.remove();
+  else if (btn.dataset.action === 'remove-field') btn.closest('.plan-field').remove();
+  else if (btn.dataset.action === 'add-field') {
+    const fields = card.querySelector('.plan-fields');
+    fields.insertAdjacentHTML('beforeend', _planFieldRow({ name: '', type: 'string', required: false }));
+    const row = fields.lastElementChild;
+    _syncFieldExtra(row);
+    row.querySelector('input').focus();
+  }
+  _refreshPlanMeta();
+});
+document.getElementById('plan-entities').addEventListener('change', (e) => {
+  if (e.target.matches('[data-k="type"]')) _syncFieldExtra(e.target.closest('.plan-field'));
+});
+document.getElementById('plan-entities').addEventListener('input', (e) => {
+  if (e.target.matches('.plan-entity-head [data-k="collection"]')) _refreshPlanMeta();
+});
+document.getElementById('plan-auth').addEventListener('change', _refreshPlanMeta);
+
+function buildFromPlan() {
+  const plan = collectPlan();
+  if (!plan.entities.length) {
+    showPlanErrors('The plan needs at least one entity', ['Add an entity before building.']);
+    return;
+  }
+  document.getElementById('plan-errors').classList.add('hidden');
+  currentPlan = plan;
+  const prompt = document.getElementById('prompt').value.trim() || plan.summary || plan.app_name;
+  runGeneration({ prompt, ..._generationChoices(), plan });
+}
+
+function regeneratePlan() {
+  const prompt = document.getElementById('prompt').value.trim();
+  if (!prompt) { expandHero(); document.getElementById('prompt').focus(); return; }
+  runGeneration({ prompt, ..._generationChoices(), plan_only: true });
+}
+
+function discardPlan() {
+  currentPlan = null;
+  ['plan-section', 'pipeline-section', 'generation-stage'].forEach((id) =>
+    document.getElementById(id).classList.add('hidden'));
+  expandHero();
+  setTimeout(() => document.getElementById('prompt').focus(), 300);
+}
+
+function editPlanAndRebuild() {
+  if (!currentPlan) return;
+  showPlanEditor(currentPlan);
 }
 
 /* ── Help Panel ────────────────────────────────────────────────────── */
@@ -1520,6 +1829,7 @@ function appRecord(spec) {
       engine: (spec.database && spec.database.engine) || '',
       entity_count: (spec.entities || []).length,
       endpoint_count: (spec.endpoints || []).length,
+      plan: currentPlan || undefined,
       source: 'appspec-studio',
     },
   };
@@ -1660,7 +1970,9 @@ async function openSavedApp(slug, btn) {
       throw new Error((out.error || `HTTP ${res.status}`) + details);
     }
     currentStack = out.stack || d.stack || 'python-fastapi';
+    if (d.plan && typeof d.plan === 'object') out.plan = d.plan;
     resetSaveButton();
+    document.getElementById('plan-section').classList.add('hidden');
     showGenerationResult(out);
     currentSavedSlug = slug;
     document.getElementById('save-status').textContent =

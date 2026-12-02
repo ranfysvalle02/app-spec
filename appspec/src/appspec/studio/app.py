@@ -18,8 +18,10 @@ import os
 import time
 import uuid
 import zipfile
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
@@ -41,6 +43,38 @@ log = logging.getLogger("appspec.studio")
 
 _VALID_ENGINES = {"mongodb", "postgresql"}
 _VALID_STACKS = {"python-fastapi", "typescript-express"}
+
+# Idle interval between SSE keep-alives while an LLM call is in flight.
+_HEARTBEAT_SECONDS = 5.0
+
+
+class _ClientGone(Exception):
+    """The browser disconnected mid-generation."""
+
+
+def _validate_plan(raw: dict[str, Any]) -> tuple[Any, JSONResponse | None]:
+    """Parse and check a user-supplied plan; return ``(plan, error_response)``."""
+    from appspec.llm.planning import AppPlan, check_plan, normalize_plan, render_plan
+
+    if len(json.dumps(raw)) > security.PLAN_MAX_BYTES:
+        return None, JSONResponse({"error": "Plan is too large."}, status_code=413)
+    try:
+        plan = normalize_plan(AppPlan.model_validate(raw))
+    except ValueError as exc:
+        return None, JSONResponse(
+            {"error": "Invalid plan", "details": [str(exc)[:300]]}, status_code=422,
+        )
+    problems = check_plan(plan)
+    if problems:
+        return None, JSONResponse(
+            {"error": "The plan needs a few fixes", "details": problems[:12]}, status_code=422,
+        )
+    if security.looks_like_injection(render_plan(plan)):
+        return None, JSONResponse(
+            {"error": "The plan text looks like an injection attempt. Describe the app instead."},
+            status_code=422,
+        )
+    return plan, None
 
 
 class _LRUCache(collections.OrderedDict):
@@ -66,6 +100,10 @@ class _GenerateRequest(BaseModel):
     prompt: str = PydField(..., max_length=security.PROMPT_MAX_CHARS)
     engine: str = PydField("mongodb")
     stack: str = PydField("python-fastapi")
+    # A reviewed (possibly edited) plan to build from; skips the planning call.
+    plan: dict[str, Any] | None = None
+    # Stop after the plan step so the user can review it.
+    plan_only: bool = False
 
     @model_validator(mode="after")
     def _check_whitelist(self):
@@ -232,11 +270,14 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
         except Exception:
             log.exception("Failed to persist reopened generation %s", session_id)
 
+        from appspec.llm.planning import normalize_plan, plan_from_spec
+
         return JSONResponse({
             "session_id": session_id,
             "files": files,
             "spec_json": spec.to_json(),
             "stack": body.stack,
+            "plan": normalize_plan(plan_from_spec(spec)).model_dump(mode="json"),
         })
 
     # ── Generation (SSE) ──────────────────────────────────────────────────────
@@ -250,6 +291,13 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
         auth_err = security.check_api_key(request)
         if auth_err:
             return auth_err
+
+        # Check an edited plan before spending rate-limit budget, so fixing it is free.
+        reviewed_plan = None
+        if body.plan is not None:
+            reviewed_plan, plan_err = _validate_plan(body.plan)
+            if plan_err:
+                return plan_err
 
         client_ip = request.client.host if request.client else "unknown"
         if not app.state.rate_limiter.check(client_ip):
@@ -286,40 +334,135 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
                 if time.monotonic() > deadline:
                     raise TimeoutError("Generation timed out")
 
+            async def relay(
+                step: str,
+                work: Callable[[Callable[[str], None]], Awaitable[Any]],
+                holder: dict[str, Any],
+            ) -> AsyncIterator[str]:
+                """Run ``work`` while streaming its progress messages for ``step``.
+
+                Sends keep-alives while the LLM is busy, enforces the overall
+                deadline, and cancels the work if the browser goes away. The
+                result (or exception) is left in ``holder["result"]``.
+                """
+                queue: asyncio.Queue[str] = asyncio.Queue()
+                task = asyncio.ensure_future(work(queue.put_nowait))
+                try:
+                    while True:
+                        getter = asyncio.ensure_future(queue.get())
+                        done, _ = await asyncio.wait(
+                            {task, getter}, timeout=_HEARTBEAT_SECONDS,
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        if getter in done:
+                            yield send({"step": step, "status": "running", "detail": getter.result()})
+                        else:
+                            getter.cancel()
+                        if task in done:
+                            while not queue.empty():
+                                yield send({"step": step, "status": "running",
+                                            "detail": queue.get_nowait()})
+                            holder["result"] = task.result()
+                            return
+                        _check_timeout()
+                        if not done:
+                            yield ": keep-alive\n\n"
+                            if await request.is_disconnected():
+                                raise _ClientGone
+                finally:
+                    if not task.done():
+                        task.cancel()
+
+            def step_error(step: str, detail: str) -> list[str]:
+                return [send({"step": step, "status": "error", "detail": detail}),
+                        send({"done": True})]
+
             async with sem:
               try:
-                # ── 1. Schema ──────────────────────────────────────────────
-                yield send({"step": "schema", "status": "running"})
-
                 try:
                     from appspec.llm import (
+                        create_plan,
                         create_sample_data,
                         create_spec,
                         get_accumulated_usage,
                         reset_usage,
                     )
+                    from appspec.llm.planning import plan_summary_tags
                 except ImportError:
-                    yield send({"step": "schema", "status": "error",
-                                "detail": "LLM support not installed. "
-                                          "Run: pip install appspec[llm]"})
-                    yield send({"done": True})
+                    for event in step_error("plan", "LLM support not installed. "
+                                                    "Run: pip install appspec[llm]"):
+                        yield event
                     return
 
                 clean_prompt, sanitize_err = security.sanitize_prompt(prompt)
                 if sanitize_err:
-                    yield send({"step": "schema", "status": "error", "detail": sanitize_err})
+                    for event in step_error("plan", sanitize_err):
+                        yield event
+                    return
+                model = os.environ.get("APPSPEC_MODEL", "")
+
+                # ── 1. Plan ────────────────────────────────────────────────
+                reset_usage()
+                holder: dict[str, Any] = {}
+                if reviewed_plan is None:
+                    yield send({"step": "plan", "status": "running",
+                                "detail": "Outlining entities, fields, and relationships"})
+                    try:
+                        async for event in relay(
+                            "plan",
+                            lambda notify: create_plan(clean_prompt, model=model, on_progress=notify),
+                            holder,
+                        ):
+                            yield event
+                    except (TimeoutError, _ClientGone):
+                        raise
+                    except Exception as exc:  # noqa: BLE001 - SSE stream error boundary
+                        for event in step_error("plan", str(exc)[:300]):
+                            yield event
+                        return
+                    plan = holder["result"]
+                    plan_detail = f"{len(plan.entities)} entities: " + ", ".join(
+                        e.name for e in plan.entities)
+                else:
+                    plan = reviewed_plan
+                    plan_detail = (f"Using your reviewed plan — {len(plan.entities)} entities: "
+                                   + ", ".join(e.name for e in plan.entities))
+                plan_usage = get_accumulated_usage()
+                plan_tags = plan_summary_tags(plan)
+                if plan_usage["cost"]:
+                    plan_tags.append(f"LLM cost: ${plan_usage['cost']:.4f}")
+                yield send({"step": "plan", "status": "done", "detail": plan_detail,
+                            "extras": plan_tags})
+                yield send({"plan": plan.model_dump(mode="json")})
+
+                if body.plan_only:
+                    yield send({"plan_ready": True})
                     yield send({"done": True})
                     return
 
+                # ── 2. Schema ──────────────────────────────────────────────
+                _check_timeout()
                 reset_usage()
+                yield send({"step": "schema", "status": "running",
+                            "detail": "Expanding the plan into a full spec"})
+                holder = {}
                 try:
-                    _check_timeout()
-                    spec = await create_spec(clean_prompt, model=os.environ.get("APPSPEC_MODEL", ""))
+                    async for event in relay(
+                        "schema",
+                        lambda notify: create_spec(clean_prompt, model=model, plan=plan,
+                                                   on_progress=notify),
+                        holder,
+                    ):
+                        yield event
+                except (TimeoutError, _ClientGone):
+                    raise
                 except Exception as exc:  # noqa: BLE001 - SSE stream error boundary
-                    yield send({"step": "schema", "status": "error", "detail": str(exc)[:200]})
-                    yield send({"done": True})
+                    for event in step_error("schema", str(exc)[:300]):
+                        yield event
                     return
+                spec = holder["result"]
                 schema_usage = get_accumulated_usage()
+                from_plan = spec.metadata.get("spec_source") == "plan"
 
                 if spec.database.engine.value != engine_name:
                     from appspec.models import AppSpec as _AS
@@ -328,14 +471,16 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
                     spec = _AS.from_dict(data)
 
                 entity_tags = [f"{e.name} ({len(e.fields)} fields)" for e in spec.entities]
-                schema_cost_tag = f"${schema_usage['cost']:.4f}" if schema_usage["cost"] else None
-                if schema_cost_tag:
-                    entity_tags.append(f"LLM cost: {schema_cost_tag}")
+                if schema_usage["cost"]:
+                    entity_tags.append(f"LLM cost: ${schema_usage['cost']:.4f}")
+                summary = (f"{spec.app_name} — {len(spec.entities)} entities, "
+                           f"{len(spec.endpoints)} endpoints, "
+                           f"auth={'on' if spec.auth.enabled else 'off'}")
                 yield send({
-                    "step": "schema", "status": "done",
-                    "detail": f"{spec.app_name} — {len(spec.entities)} entities, "
-                              f"{len(spec.endpoints)} endpoints, "
-                              f"auth={'on' if spec.auth.enabled else 'off'}",
+                    "step": "schema",
+                    "status": "warning" if from_plan else "done",
+                    "detail": (summary + " — built directly from the plan because the model's "
+                                         "spec kept failing checks") if from_plan else summary,
                     "extras": entity_tags,
                 })
 
@@ -376,13 +521,20 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
 
                 # ── 3. Seed data ───────────────────────────────────────────
                 _check_timeout()
-                yield send({"step": "seed", "status": "running"})
+                yield send({"step": "seed", "status": "running",
+                            "detail": "Writing realistic sample records for each entity"})
 
                 reset_usage()
                 seed_usage = {"prompt_tokens": 0, "completion_tokens": 0,
                               "total_tokens": 0, "cost": 0.0}
                 try:
-                    seed_data = await create_sample_data(spec, model=os.environ.get("APPSPEC_MODEL", ""))
+                    holder = {}
+                    seed_spec = spec
+                    async for event in relay(
+                        "seed", lambda _notify: create_sample_data(seed_spec, model=model), holder,
+                    ):
+                        yield event
+                    seed_data = holder["result"]
                     seed_usage = get_accumulated_usage()
                     if seed_data:
                         from appspec.models import AppSpec as _AS2
@@ -402,6 +554,8 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
                     else:
                         yield send({"step": "seed", "status": "warning",
                                     "detail": "LLM returned empty seed data"})
+                except (TimeoutError, _ClientGone):
+                    raise
                 except Exception as exc:  # noqa: BLE001 - optional seed step fallback
                     yield send({"step": "seed", "status": "warning",
                                 "detail": f"Skipped — {str(exc)[:80]}"})
@@ -421,8 +575,9 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
                     yield send({"done": True})
                     return
 
-                total_cost = schema_usage["cost"] + seed_usage["cost"]
-                total_tokens = schema_usage["total_tokens"] + seed_usage["total_tokens"]
+                usages = (plan_usage, schema_usage, seed_usage)
+                total_cost = sum(u["cost"] for u in usages)
+                total_tokens = sum(u["total_tokens"] for u in usages)
 
                 yield send({
                     "step": "codegen", "status": "done",
@@ -431,7 +586,8 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
                     "extras": sorted(files.keys()),
                 })
 
-                sessions[session_id] = {"files": files, "spec": spec, "stack": stack}
+                sessions[session_id] = {"files": files, "spec": spec, "stack": stack,
+                                        "plan": plan.model_dump(mode="json")}
 
                 # ── 5. Persist ─────────────────────────────────────────────
                 try:
@@ -441,6 +597,7 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
                         "engine": engine_name,
                         "stack": stack,
                         "spec": spec.to_dict(),
+                        "plan": plan.model_dump(mode="json"),
                         "files": files,
                         "app_name": spec.app_name,
                         "slug": spec.slug,
@@ -462,6 +619,8 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
                 })
                 yield send({"done": True})
 
+              except _ClientGone:
+                log.info("Client disconnected; cancelled generation %s", session_id)
               except TimeoutError:
                 log.warning("Generation timed out after %ds (session %s)",
                             security.GEN_TIMEOUT, session_id)
@@ -560,7 +719,8 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
             return auth_err
         session = app.state.sessions.get(session_id)
         if session:
-            return {"spec": session["spec"].to_dict(), "session_id": session_id}
+            return {"spec": session["spec"].to_dict(), "session_id": session_id,
+                    "stack": session.get("stack", "python-fastapi"), "plan": session.get("plan")}
         try:
             doc = await app.state.store.get_generation(session_id)
         except Exception:
@@ -572,6 +732,7 @@ def create_app(store: StudioStore | None = None) -> FastAPI:
             "spec": doc["spec"],
             "session_id": doc["session_id"],
             "stack": doc.get("stack", "python-fastapi"),
+            "plan": doc.get("plan"),
         }
 
     @app.get("/api/generations/{session_id}/openapi.json")
