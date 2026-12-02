@@ -13,7 +13,28 @@ from rich.console import Console
 
 console = Console()
 
+try:
+    from dotenv import find_dotenv, load_dotenv
+
+    # Never override variables already exported in the shell.
+    load_dotenv(find_dotenv(usecwd=True), override=False)
+except ImportError:
+    pass
+
 _appspec_path_override: Path | None = None
+
+
+def require_llm_credentials(model: str) -> None:
+    """Exit with a clear message when the model's provider API key is missing."""
+    from appspec.llm.client import missing_provider_keys
+
+    missing = missing_provider_keys(model)
+    if missing:
+        console.print(
+            f"[red]Missing API key for model [bold]{model}[/bold]:[/red] "
+            f"set {', '.join(missing)} in your environment or .env file."
+        )
+        sys.exit(1)
 
 # Environment variables consulted (in order) for a MongoDB connection URI.
 _MONGODB_URI_ENV_VARS = ("APPSPEC_MONGODB_URI", "MONGODB_URI")

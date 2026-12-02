@@ -123,7 +123,7 @@ class TestCreateSpec:
 
         result = validate(spec)
         assert result.valid
-        assert mock_acompletion.await_args.kwargs["timeout"] == 60
+        assert mock_acompletion.await_args.kwargs["timeout"] == 180
 
     @pytest.mark.asyncio
     async def test_create_spec_retries_on_bad_json(self):
@@ -184,6 +184,87 @@ class TestCreateSpec:
         assert len(spec.endpoints) == 10  # 5 CRUD ops x 2 entities
 
 
+class TestProviderResilience:
+    """Fail fast on unrecoverable provider errors; retry transient ones."""
+
+    @pytest.mark.asyncio
+    async def test_auth_error_is_not_retried(self):
+        import litellm
+
+        from appspec.llm.pipeline import create_spec
+
+        auth_err = litellm.AuthenticationError(
+            message="API key not valid", llm_provider="gemini", model="gemini/x"
+        )
+        mock_acompletion = AsyncMock(side_effect=auth_err)
+
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = mock_acompletion
+            with pytest.raises(litellm.AuthenticationError):
+                await create_spec("A vet clinic", model="test-model")
+
+        assert mock_acompletion.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_schema_mode_bad_request_falls_back_to_json_object(self):
+        import litellm
+
+        from appspec.llm.pipeline import create_spec
+
+        bad_schema = litellm.BadRequestError(
+            message="response_schema not supported", model="gemini/x", llm_provider="gemini"
+        )
+        mock_acompletion = AsyncMock(
+            side_effect=[bad_schema, _mock_response(MOCK_SCHEMA_RESPONSE)]
+        )
+
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = mock_acompletion
+            spec = await create_spec("A vet clinic", model="test-model")
+
+        assert spec.slug == "vet-clinic"
+        assert mock_acompletion.await_args.kwargs["response_format"] == {"type": "json_object"}
+
+    @pytest.mark.asyncio
+    async def test_transient_error_is_retried(self, monkeypatch):
+        from appspec.llm import pipeline
+        from appspec.llm.pipeline import create_spec
+
+        monkeypatch.setattr(pipeline, "_BACKOFF_BASE_SECONDS", 0)
+        mock_acompletion = AsyncMock(side_effect=[
+            TimeoutError("schema mode timed out"),
+            ConnectionError("blip"),
+            _mock_response(MOCK_SCHEMA_RESPONSE),
+        ])
+
+        with patch("appspec.llm.pipeline.litellm") as mock_litellm:
+            mock_litellm.acompletion = mock_acompletion
+            spec = await create_spec("A vet clinic", model="test-model")
+
+        assert spec.slug == "vet-clinic"
+        assert mock_acompletion.await_count == 3
+
+    def test_resolve_model_reads_env_at_call_time(self, monkeypatch):
+        from appspec.llm.client import resolve_model
+
+        monkeypatch.setenv("APPSPEC_MODEL", "gemini/gemini-flash-latest")
+        assert resolve_model() == "gemini/gemini-flash-latest"
+        assert resolve_model("openai/gpt-4o") == "openai/gpt-4o"
+
+    def test_cli_create_reports_missing_key(self, monkeypatch):
+        from click.testing import CliRunner
+
+        from appspec.cli.main import main
+
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        result = CliRunner().invoke(
+            main, ["create", "A vet clinic", "--model", "gemini/gemini-flash-latest", "--dry-run"]
+        )
+        assert result.exit_code == 1
+        assert "GEMINI_API_KEY" in result.output
+
+
 class TestCreateSampleData:
     """Tests for create_sample_data (seed data generation)."""
 
@@ -208,7 +289,7 @@ class TestCreateSampleData:
         assert len(data["patients"]) == 10
         assert data["owners"][0]["name"] == "Jane Smith"
         assert data["patients"][0]["name"] == "Buddy"
-        assert seed_mock.await_args.kwargs["timeout"] == 60
+        assert seed_mock.await_args.kwargs["timeout"] == 180
 
     @pytest.mark.asyncio
     async def test_create_sample_data_fallback_when_keys_invalid(self):

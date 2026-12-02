@@ -7,25 +7,27 @@ from pathlib import Path
 
 import click
 
-from appspec.cli.main import console, main
+from appspec.cli.main import console, main, require_llm_credentials
 
 
 @main.command("create")
 @click.argument("prompt")
 @click.option("--target", default="python-fastapi", help="Code generation target")
 @click.option("--output", "-o", default=None, help="Output directory (default: derived from slug)")
-@click.option("--model", default="gemini/gemini-2.5-flash", help="LLM model string")
+@click.option("--model", default=None,
+              help="LLM model string (default: $APPSPEC_MODEL or gemini/gemini-2.5-flash)")
 @click.option("--run", is_flag=True, help="Run docker compose up after generation")
 @click.option("--dry-run", is_flag=True, help="Show what would be generated without writing files")
 @click.option("--no-seed", is_flag=True, help="Skip seed data generation")
-def create(prompt: str, target: str, output: str | None, model: str, run: bool,
+def create(prompt: str, target: str, output: str | None, model: str | None, run: bool,
            dry_run: bool, no_seed: bool):
     """Generate a full app from a natural language description."""
     import asyncio
-    import subprocess
 
     try:
         from appspec.llm import create_sample_data, create_spec
+        from appspec.llm.client import check_litellm, resolve_model
+        check_litellm()
     except ImportError:
         console.print(
             "[red]LLM support requires litellm.[/red]\n"
@@ -33,12 +35,27 @@ def create(prompt: str, target: str, output: str | None, model: str, run: bool,
         )
         sys.exit(1)
 
+    model = resolve_model(model)
+    require_llm_credentials(model)
+
     console.print(f"\n[bold]Creating app from:[/bold] {prompt}")
     console.print(f"[dim]Model: {model} | Target: {target}[/dim]\n")
 
+    # One loop for every LLM call: litellm's async logging worker binds to the
+    # first loop and warns about unawaited coroutines if a second one is used.
+    loop = asyncio.new_event_loop()
+    try:
+        spec = _run_create(loop, create_spec, create_sample_data, prompt, model, no_seed)
+    finally:
+        loop.close()
+
+    _write_outputs(spec, target, output, run, dry_run)
+
+
+def _run_create(loop, create_spec, create_sample_data, prompt: str, model: str, no_seed: bool):
     with console.status("[bold green]Generating AppSpec via LLM..."):
         try:
-            spec = asyncio.run(create_spec(prompt, model=model))
+            spec = loop.run_until_complete(create_spec(prompt, model=model))
         except Exception as e:  # noqa: BLE001 - CLI boundary for provider errors
             console.print(f"[red]LLM generation failed:[/red] {e}")
             sys.exit(1)
@@ -60,7 +77,7 @@ def create(prompt: str, target: str, output: str | None, model: str, run: bool,
         with console.status("[bold green]Generating seed data..."):
             try:
                 from appspec.models import AppSpec as AppSpecModel
-                seed_data = asyncio.run(create_sample_data(spec, model=model))
+                seed_data = loop.run_until_complete(create_sample_data(spec, model=model))
                 if seed_data:
                     data = spec.to_dict()
                     data["sample_data"] = seed_data
@@ -69,6 +86,11 @@ def create(prompt: str, target: str, output: str | None, model: str, run: bool,
                     console.print(f"[green]Seed data:[/green] {total_docs} documents across {len(seed_data)} collections")
             except Exception as e:  # noqa: BLE001 - optional seed step fallback
                 console.print(f"[yellow]Seed data generation failed ({e}), continuing without.[/yellow]")
+    return spec
+
+
+def _write_outputs(spec, target: str, output: str | None, run: bool, dry_run: bool) -> None:
+    import subprocess
 
     if dry_run:
         from appspec.generation.composer import compose_full_project

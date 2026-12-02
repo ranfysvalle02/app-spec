@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 from typing import Any
 
 try:
@@ -15,7 +16,7 @@ except ImportError:
 
 from pydantic import ValidationError
 
-from appspec.llm.client import DEFAULT_MODEL, check_litellm, log_usage
+from appspec.llm.client import check_litellm, log_usage, resolve_model
 from appspec.llm.prompts import SCHEMA_PROMPT, get_seed_prompt
 from appspec.models import (
     AppSpec,
@@ -32,7 +33,18 @@ from appspec.validation import validate
 
 logger = logging.getLogger("appspec.llm")
 
-_LLM_TIMEOUT_SECONDS = 60
+# Errors a retry cannot fix (bad key, unknown model, malformed request).
+_NON_RETRYABLE_ERRORS: tuple[type[BaseException], ...] = tuple(
+    getattr(litellm, name)
+    for name in ("AuthenticationError", "PermissionDeniedError", "NotFoundError", "BadRequestError")
+    if litellm is not None and isinstance(getattr(litellm, name, None), type)
+)
+_BAD_REQUEST_ERROR: type[BaseException] | None = next(
+    (e for e in _NON_RETRYABLE_ERRORS if e.__name__ == "BadRequestError"), None
+)
+
+# Thinking models (e.g. Gemini *-latest / Pro) routinely need 50s+ for a full spec.
+_LLM_TIMEOUT_SECONDS = float(os.getenv("APPSPEC_LLM_TIMEOUT", "180"))
 
 # Transient-error retry policy for a single LLM call (network blips, 429s, 5xx).
 _MAX_TRANSIENT_ATTEMPTS = 3
@@ -57,6 +69,8 @@ async def _acompletion(
       2. The ``json_object`` fallback is retried with exponential backoff so
          transient provider errors (timeouts, rate limits, 5xx) recover
          automatically instead of bubbling up on the first hiccup.
+      3. Authentication / permission / unknown-model errors are raised
+         immediately — retrying them only delays a clear error message.
     """
     last_exc: Exception | None = None
 
@@ -70,6 +84,8 @@ async def _acompletion(
                 timeout=_LLM_TIMEOUT_SECONDS,
             )
         except Exception as exc:  # noqa: BLE001 - provider SDKs raise many types
+            if isinstance(exc, _NON_RETRYABLE_ERRORS) and not _is_bad_request(exc):
+                raise
             last_exc = exc
             logger.warning(
                 "Structured JSON-schema completion failed; "
@@ -87,6 +103,8 @@ async def _acompletion(
                 timeout=_LLM_TIMEOUT_SECONDS,
             )
         except Exception as exc:  # noqa: BLE001 - provider SDKs raise many types
+            if isinstance(exc, _NON_RETRYABLE_ERRORS):
+                raise
             last_exc = exc
             if attempt < _MAX_TRANSIENT_ATTEMPTS - 1:
                 delay = min(_BACKOFF_BASE_SECONDS * (2**attempt), _BACKOFF_CAP_SECONDS)
@@ -100,6 +118,11 @@ async def _acompletion(
                 await asyncio.sleep(delay)
 
     raise last_exc or RuntimeError("litellm.acompletion returned no response")
+
+
+def _is_bad_request(exc: BaseException) -> bool:
+    """A 400 in JSON-schema mode usually means the schema was rejected — fall back."""
+    return _BAD_REQUEST_ERROR is not None and isinstance(exc, _BAD_REQUEST_ERROR)
 
 
 def _seed_response_schema(spec: AppSpec) -> dict[str, Any]:
@@ -256,7 +279,7 @@ async def create_spec(
 ) -> AppSpec:
     """Generate a validated AppSpec document from a prompt."""
     check_litellm()
-    model = model or DEFAULT_MODEL
+    model = resolve_model(model)
 
     messages = [
         {"role": "system", "content": SCHEMA_PROMPT},
@@ -534,7 +557,7 @@ async def create_sample_data(
 ) -> dict[str, list[dict[str, Any]]]:
     """Generate realistic seed data for a validated spec."""
     check_litellm()
-    model = model or DEFAULT_MODEL
+    model = resolve_model(model)
 
     entity_summary = []
     for e in spec.entities:
@@ -608,11 +631,11 @@ def create_spec_sync(
     prompt: str, model: str = "", temperature: float = 0.2, max_retries: int = 3,
 ) -> AppSpec:
     import asyncio
-    return asyncio.run(create_spec(prompt, model or DEFAULT_MODEL, temperature, max_retries))
+    return asyncio.run(create_spec(prompt, resolve_model(model), temperature, max_retries))
 
 
 def create_sample_data_sync(
     spec: AppSpec, model: str = "", temperature: float = 0.4, max_retries: int = 1,
 ) -> dict[str, list[dict[str, Any]]]:
     import asyncio
-    return asyncio.run(create_sample_data(spec, model or DEFAULT_MODEL, temperature, max_retries))
+    return asyncio.run(create_sample_data(spec, resolve_model(model), temperature, max_retries))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextvars
 import logging
 import os
+import warnings
 from typing import Any
 
 try:
@@ -12,9 +13,28 @@ try:
 except ImportError:
     litellm = None  # type: ignore[assignment]
 
+# litellm's response objects trip harmless Pydantic serializer warnings on every call.
+warnings.filterwarnings("ignore", message="Pydantic serializer warnings", category=UserWarning)
+
 logger = logging.getLogger("appspec.llm")
 
 DEFAULT_MODEL = os.getenv("APPSPEC_MODEL", "gemini/gemini-2.5-flash")
+
+
+def resolve_model(model: str | None = None) -> str:
+    """Explicit model → ``$APPSPEC_MODEL`` (read at call time) → built-in default."""
+    return model or os.getenv("APPSPEC_MODEL") or DEFAULT_MODEL
+
+
+def missing_provider_keys(model: str) -> list[str]:
+    """Return env vars the model's provider needs but are unset (empty if unknown)."""
+    if litellm is None:
+        return []
+    try:
+        env = litellm.validate_environment(model=model)
+    except Exception:  # noqa: BLE001 - unknown providers shouldn't block a run
+        return []
+    return list(env.get("missing_keys") or [])
 
 _EMPTY_USAGE: dict[str, Any] = {
     "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost": 0.0,
