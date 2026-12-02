@@ -1,6 +1,7 @@
 """Tests for the database adapter abstraction layer."""
 
 import pytest
+
 from appspec.engines import (
     MongoDBAdapter,
     PostgreSQLAdapter,

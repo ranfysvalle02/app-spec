@@ -13,6 +13,8 @@ import pytest
 
 pytest.importorskip("fastapi")
 
+from fastapi.testclient import TestClient  # noqa: E402
+
 from appspec.generation.composer import compose_full_project  # noqa: E402
 from appspec.models import (  # noqa: E402
     AppSpec,
@@ -26,7 +28,6 @@ from appspec.studio import security  # noqa: E402
 from appspec.studio.app import create_app  # noqa: E402
 from appspec.studio.security import RateLimiter, sanitize_prompt  # noqa: E402
 from appspec.studio.storage import MemoryStudioStore  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
 
 
 def _demo_spec() -> AppSpec:

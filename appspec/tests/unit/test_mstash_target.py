@@ -14,6 +14,7 @@ import shutil
 import subprocess
 
 import pytest
+
 from appspec.generation.composer import compose_full_project
 from appspec.generation.registry import generate, get_registry
 from appspec.generation.targets.tailwind_ui.target import TailwindUITarget

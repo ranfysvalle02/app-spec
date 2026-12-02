@@ -3,9 +3,10 @@
 import json
 from pathlib import Path
 
+from click.testing import CliRunner
+
 from appspec.cli.commands.change import _deep_merge
 from appspec.cli.main import main
-from click.testing import CliRunner
 
 
 class TestDeepMerge:

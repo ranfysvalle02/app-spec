@@ -2,8 +2,9 @@
 
 from pathlib import Path
 
-from appspec.cli.main import main
 from click.testing import CliRunner
+
+from appspec.cli.main import main
 
 
 class TestCLI:
